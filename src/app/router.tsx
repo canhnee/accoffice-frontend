@@ -1,0 +1,27 @@
+import { createBrowserRouter } from 'react-router-dom';
+import { AppShell } from './layouts/AppShell';
+import { LoginPage } from '@/features/auth/pages/LoginPage';
+import { DashboardPage } from '@/features/dashboard/pages/DashboardPage';
+import { DocumentsPage } from '@/features/documents/pages/DocumentsPage';
+import { EInvoicePage } from '@/features/einvoice/pages/EInvoicePage';
+import { TaxToolsPage } from '@/features/tax/pages/TaxToolsPage';
+import { SigningPdfPage } from '@/features/signing/pages/SigningPdfPage';
+import { LibraryPage } from '@/features/library/pages/LibraryPage';
+import { AdminPage } from '@/features/admin/pages/AdminPage';
+
+export const router = createBrowserRouter([
+  { path: '/login', element: <LoginPage /> },
+  {
+    path: '/',
+    element: <AppShell />,
+    children: [
+      { index: true, element: <DashboardPage /> },
+      { path: 'documents', element: <DocumentsPage /> },
+      { path: 'einvoice', element: <EInvoicePage /> },
+      { path: 'tax', element: <TaxToolsPage /> },
+      { path: 'signing', element: <SigningPdfPage /> },
+      { path: 'library', element: <LibraryPage /> },
+      { path: 'admin', element: <AdminPage /> },
+    ],
+  },
+]);
