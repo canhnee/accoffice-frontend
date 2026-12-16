@@ -15,18 +15,11 @@ pipeline {
             steps { checkout scm }
         }
 
-        stage('Install & Build — Frontend (Node)') {
-            steps {
-                sh 'npm ci --silent'
-                sh 'npm run build'
-            }
-        }
-
         stage('Build Docker Image') {
             steps {
                 script {
-                    def branchName = env.BRANCH_NAME ?: sh(script: 'git rev-parse --abbrev-ref HEAD', returnStdout: true).trim()
-                    env.IMAGE_TAG = "${branchName.replaceAll('/', '-')}-${env.BUILD_NUMBER}"
+                    def branchName = (env.BRANCH_NAME ?: 'main').replaceAll('/', '-')
+                    env.IMAGE_TAG = "${branchName}-${env.BUILD_NUMBER}"
                     sh "docker build -t ${DOCKER_IMAGE}:${env.IMAGE_TAG} ."
                 }
             }
