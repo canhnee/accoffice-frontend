@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Eye, EyeOff, Lock, LogIn, ShieldCheck, User } from 'lucide-react';
+import { Eye, EyeOff, Lock, LogIn, User } from 'lucide-react';
 import { Navigate } from 'react-router-dom';
 import { post, tokenKey } from '@/shared/api/httpClient';
 import { Brand } from '@/app/layouts/Brand';

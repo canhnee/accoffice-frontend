@@ -44,6 +44,7 @@ export type DeskItem = {
 };
 
 export type WorkbenchTool = {
+  path?: string;
   id: string;
   deskId: DeskItem['id'];
   code: string;
@@ -57,16 +58,18 @@ export type WorkbenchTool = {
 };
 
 export const DESKS: DeskItem[] = [
-  { id: 'tax', code: 'TAX', path: '/tax', label: 'Thuế, MST & BHXH', shortName: 'Thuế & MST', icon: Calculator, status: 'partial', statusLabel: '1/6 sẵn sàng', wave: 'Đợt 2', description: 'Tính VAT xuôi/ngược, đơn giá, TNDN, tra cứu MST, BHXH 2 cấp và nhập CSV.' },
+  { id: 'tax', code: 'TAX', path: '/tax', label: 'Thuế, MST & BHXH', shortName: 'Thuế & MST', icon: Calculator, status: 'partial', statusLabel: '2/6 sẵn sàng', wave: 'Đợt 2', description: 'Tính VAT xuôi/ngược, đơn giá, TNDN, tra cứu MST, BHXH 2 cấp và nhập CSV.' },
   { id: 'documents', code: 'DOC', path: '/documents', label: 'Phiếu & Hợp đồng', shortName: 'Biểu mẫu', icon: FileText, status: 'placeholder', statusLabel: 'Đợt 4 · Chờ tích hợp', wave: 'Đợt 4', description: 'Mẫu Word, nhận diện trường điền tự động, hợp đồng bảng giá, xuất và in.' },
   { id: 'einvoice', code: 'INV', path: '/einvoice', label: 'Hóa đơn điện tử', shortName: 'Hóa đơn', icon: Receipt, status: 'placeholder', statusLabel: 'Đợt 6 · Chờ tích hợp', wave: 'Đợt 6', description: 'Tra cứu TK01-MS, khởi tạo mẫu hóa đơn, tải hàng loạt PDF/XML và báo giá.' },
   { id: 'signing', code: 'SIGN', path: '/signing', label: 'Ký số & PDF', shortName: 'Ký số & PDF', icon: PenTool, status: 'placeholder', statusLabel: 'Đợt 5 · Chờ tích hợp', wave: 'Đợt 5', description: 'Ký số từ xa (link TTL), ký trực tiếp trên phiếu và bộ 5 công cụ PDF.' },
   { id: 'library', code: 'LIB', path: '/library', label: 'Kho tài liệu', shortName: 'Kho tài liệu', icon: FolderOpen, status: 'placeholder', statusLabel: 'Đợt 3 · Chờ tích hợp', wave: 'Đợt 3', description: 'Kho MinIO đa định dạng (>100MB), 40 biểu mẫu ngân hàng và tài liệu nội bộ.' },
 ];
 
+export const unitPricePath = '/tax?tool=unit';
+
 export const WORKBENCH_TOOLS: WorkbenchTool[] = [
   { id: 'tax-vat', deskId: 'tax', code: 'TAX-001', name: 'Tính VAT xuôi / ngược', desc: 'Cộng hoặc tách VAT chuẩn hóa đơn (0%, 5%, 8%, 10%), cảnh báo lệch 1 đồng.', status: 'live', statusLabel: 'Sẵn sàng', icon: Percent, group: 'tax-inv', keywords: 'vat thue xuoi nguoc hoa don 8% 10%' },
-  { id: 'tax-unit', deskId: 'tax', code: 'TAX-002', name: 'Tính đơn giá & làm tròn', desc: 'Tính ngược đơn giá trước thuế và kiểm soát làm tròn theo dòng hàng.', status: 'planned', statusLabel: 'Đợt 2', icon: Hash, group: 'tax-inv', keywords: 'don gia lam tron' },
+  { id: 'tax-unit', path: unitPricePath, deskId: 'tax', code: 'TAX-002', name: 'Tính đơn giá & làm tròn', desc: 'Tính ngược đơn giá trước thuế và kiểm soát làm tròn theo dòng hàng.', status: 'live', statusLabel: 'Sẵn sàng', icon: Hash, group: 'tax-inv', keywords: 'don gia lam tron' },
   { id: 'tax-cit', deskId: 'tax', code: 'TAX-003', name: 'VAT chênh & Thuế TNDN', desc: 'Ước tính nhanh VAT đầu ra/vào và thuế TNDN tạm tính theo kỳ.', status: 'planned', statusLabel: 'Đợt 2', icon: Scale, group: 'tax-inv', keywords: 'tndn vat chenh' },
   { id: 'tax-mst', deskId: 'tax', code: 'TAX-004', name: 'Tra cứu Mã số thuế (MST)', desc: 'Tra nhanh tên công ty, địa chỉ và tình trạng hoạt động theo MST.', status: 'planned', statusLabel: 'Đợt 2', icon: Building2, group: 'tax-inv', keywords: 'mst ma so thue doanh nghiep' },
   { id: 'tax-bhxh', deskId: 'tax', code: 'TAX-005', name: 'Tra cứu BHXH 2 cấp', desc: 'Tra tỷ lệ và mức đóng BHXH, BHYT, BHTN cho đơn vị và nhân sự.', status: 'planned', statusLabel: 'Đợt 2', icon: ShieldCheck, group: 'tax-inv', keywords: 'bhxh bao hiem xa hoi' },
