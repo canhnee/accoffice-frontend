@@ -65,7 +65,18 @@ def check(page):
     send('Chung/Hồ sơ')
     expect(combo('Thư mục đích')).to_have_value('Chung/Hồ sơ')
     combo('Kho đích').select_option('bank')
+    page.set_viewport_size({"width": 1260, "height": 480})
     button('Ngân hàng Chọn ngân hàng').click()
+    for height in (480, 800, 445):
+        page.set_viewport_size({"width": 1260, "height": height})
+        page.wait_for_function("""() => {
+            const input = document.querySelector('[cmdk-input]');
+            const box = input.getBoundingClientRect();
+            return box.top >= document.querySelector('header').getBoundingClientRect().bottom
+                && box.bottom <= innerHeight
+                && document.elementFromPoint(box.left + 10, box.top + 10) === input;
+        }""", timeout=2500)
+    page.set_viewport_size({"width": 1260, "height": 800})
     page.locator('[cmdk-input]:visible').fill('quan doi')
     page.keyboard.press('Enter')
     send('MB')
