@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom';
 import { Download, Eye, FileText, Folder, Pencil, Trash2 } from 'lucide-react';
 import { apiFetch, type Profile } from '@/shared/api/httpClient';
 import { foldVietnamese } from '@/shared/utils/format';
-import { BankSelect } from './Upload';
-import { previewType, readFile, sizeText, type Banks, type Item } from './library';
+import { BankSelect } from './BankSelect';
+import { folderPaths, previewType, readFile, sizeText, type Banks, type Item } from './library';
 
 function Preview({ file, close }: { file: Item; close: () => void }) {
   const [src, setSrc] = useState('');
@@ -53,11 +53,6 @@ export function Files({ mode, user, banks }: { mode: string; user: Profile; bank
     staleTime: 0,
   });
   const q = foldVietnamese(term);
-  const folderSet = new Set<string>();
-  for (const f of data) {
-    const parts = f.prefixPath.split('/');
-    if (f.prefixPath) parts.forEach((_,i) => folderSet.add(parts.slice(0,i+1).join('/')));
-  }
   const location = (f: Item) => f.section === 'bieumau'
     ? f.prefixPath + ' · ' + (banks[f.prefixPath] ?? 'Ngân hàng') : f.prefixPath || 'Thư mục gốc';
   const shown = data.filter(f => (!folder || f.prefixPath === folder || f.prefixPath.startsWith(folder + '/'))
@@ -82,13 +77,14 @@ export function Files({ mode, user, banks }: { mode: string; user: Profile; bank
       <label className="field grow">Tìm kiếm
         <input type="search" placeholder={bank ? 'Tên, mã ngân hàng hoặc tên biểu mẫu' : 'Tên tệp hoặc thư mục'} value={term} onChange={e => setTerm(e.target.value)} />
       </label>
-      <label className="field w-full sm:w-64">{bank ? 'Ngân hàng' : 'Thư mục'}
+      {bank ? <div className="w-full min-w-0 sm:w-72">
+        <BankSelect filter banks={banks} code={folder} change={setFolder} />
+      </div> : <label className="field w-full sm:w-64">Thư mục
         <select value={folder} onChange={e => { setFolder(e.target.value); setMoving(false); }}>
           <option value="">Tất cả</option>
-          {(bank ? Object.keys(banks) : Array.from(folderSet).sort()).map(f =>
-            <option value={f} key={f}>{bank ? f + ' · ' + banks[f] : f}</option>)}
+          {folderPaths(data).map(f => <option value={f} key={f}>{f}</option>)}
         </select>
-      </label>
+      </label>}
       {admin && <Link className="btn primary" to="/library?tool=upload">Tải tệp lên</Link>}
     </div>
     {isPending ? <p role="status">Đang tải danh sách…</p> : isError ?
