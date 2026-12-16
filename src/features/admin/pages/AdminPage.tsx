@@ -13,15 +13,19 @@ export function AdminPage() {
   const accounts = useQuery({ queryKey: ['users'], queryFn: () => apiFetch<Account[]>('/admin/users') });
 
   return <div className="min-w-0 space-y-6">
-    <h1 className="title">Quản trị</h1>
-    <div className="flex gap-5 border-b border-slate-200">
+    <div>
+      <h1 className="title">Quản trị hệ thống</h1>
+      <p className="mt-1 text-sm text-slate-500">Quản lý tài khoản nhân sự, nhật ký hoạt động và tham số kế toán</p>
+    </div>
+    <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-1">
       {tabs.map(([id, label]) => <button key={id} aria-pressed={tab === id}
         onClick={() => setParams({ tab: id })}
-        className="border-b-2 border-transparent pb-3 text-sm font-semibold text-slate-600 aria-pressed:border-blue-700 aria-pressed:text-blue-700">{label}</button>)}
+        className={'rounded-md px-4 py-2 text-sm font-semibold transition-all ' +
+          (tab === id ? 'bg-white text-[#164e85] shadow-xs ring-1 ring-slate-200/80' : 'text-slate-600 hover:text-slate-900')}>{label}</button>)}
     </div>
     {tab === 'settings' ? <Settings /> : accounts.isError ?
       <p role="alert" className="error">Không tải được tài khoản. <button className="btn" onClick={() => accounts.refetch()}>Thử lại</button></p>
-      : !accounts.data ? <p>Đang tải người dùng…</p>
+      : !accounts.data ? <p role="status" className="text-sm text-slate-600">Đang tải người dùng…</p>
       : tab === 'activity' ? <Activity accounts={accounts.data} /> : <Users accounts={accounts.data} />}
   </div>;
 }

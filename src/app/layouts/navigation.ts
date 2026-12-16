@@ -4,12 +4,12 @@ import type { Profile } from '@/shared/api/httpClient';
 export const home = { path: '/', label: 'Tổng quan', icon: Home };
 export const account = { path: '/account', label: 'Tài khoản', icon: UserRound };
 const tools = [
-  { path: '/tax', label: 'Thuế, MST và BHXH', icon: Calculator, description: 'Tính VAT xuôi và ngược', color: 'text-blue-700 bg-blue-50' },
-  { path: '/documents', label: 'Phiếu và hợp đồng', icon: FileText, description: 'Biểu mẫu Word và in A4', color: 'text-violet-700 bg-violet-50' },
-  { path: '/einvoice', label: 'Hóa đơn điện tử', icon: Receipt, description: 'Tiện ích MS-Invoice', color: 'text-amber-800 bg-amber-50' },
-  { path: '/signing', label: 'Ký số và PDF', icon: ShieldCheck, description: 'Chữ ký và xử lý tệp PDF', color: 'text-teal-700 bg-teal-50' },
-  { path: '/library', label: 'Kho tài liệu', icon: FolderOpen, description: 'Phần mềm, biểu mẫu và hướng dẫn', color: 'text-cyan-800 bg-cyan-50' },
-  { path: '/admin', label: 'Quản trị', icon: Settings, description: 'Người dùng, nhật ký và cấu hình', color: 'text-slate-700 bg-slate-100' },
+  { path: '/tax', label: 'Thuế, MST và BHXH', tag: 'VAT & MST', icon: Calculator, description: 'Tính VAT xuôi/ngược, tra cứu MST & BHXH', color: 'text-[#216eb7] bg-[#216eb7]/10' },
+  { path: '/documents', label: 'Phiếu và hợp đồng', tag: 'Biểu mẫu', icon: FileText, description: 'Soạn thảo biểu mẫu Word động và in A4', color: 'text-violet-700 bg-violet-50' },
+  { path: '/einvoice', label: 'Hóa đơn điện tử', tag: 'MS-Invoice', icon: Receipt, description: 'Tra cứu TK01, tạo và tải hóa đơn', color: 'text-amber-700 bg-amber-50' },
+  { path: '/signing', label: 'Ký số và PDF', tag: 'Chữ ký số', icon: ShieldCheck, description: 'Xử lý tệp PDF và ký số chứng từ', color: 'text-emerald-700 bg-emerald-50' },
+  { path: '/library', label: 'Kho tài liệu', tag: 'Lưu trữ', icon: FolderOpen, description: 'Phần mềm, biểu mẫu và hướng dẫn nội bộ', color: 'text-cyan-700 bg-cyan-50' },
+  { path: '/admin', label: 'Quản trị', tag: 'Hệ thống', icon: Settings, description: 'Người dùng, nhật ký và cấu hình chung', color: 'text-slate-700 bg-slate-100' },
 ];
 
 export function toolsFor(user: Profile) {
