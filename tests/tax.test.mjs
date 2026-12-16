@@ -1,4 +1,5 @@
-﻿import test from 'node:test';
+import { difference, money } from '../src/engines/calc/difference.ts';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calcForwardVat, calcReverseVat } from '../src/engines/calc/vatCalculator.ts';
 import { calcUnitPrice } from '../src/engines/calc/unitPriceCalculator.ts';
@@ -45,4 +46,17 @@ test('reject invalid money, quantities and rates', () => {
     assert.ok(calcUnitPrice(amount, '1', 8).error);
   }
   for (const rate of [-1, 101, NaN]) assert.ok(calcUnitPrice('100', '1', rate).error);
+});
+
+test('package scenario separates VAT once and respects an explicit override', () => {
+  assert.deepEqual(difference(1080000, 864000, 216000, 8, 20), {
+    margin: 216000, net: 1000000, vatAmount: 80000, base: 200000,
+    incomeTax: 40000, taxes: 120000, collection: 1120000,
+  });
+  assert.equal(difference(1080000, 864000, 108000, 8, 13).incomeTax, 13000);
+  assert.equal(difference(30, 50, 0, 0, 20).collection, 30);
+  assert.equal(difference(10, 0, 5, 0, 10).incomeTax, 1);
+  for (const value of ['', '-1', '1.5', '1e6', '1000000000000']) {
+    assert.equal(difference(money(value), 0, 0, 8, 10), null);
+  }
 });

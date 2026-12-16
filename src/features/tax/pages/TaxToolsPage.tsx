@@ -1,10 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { apiFetch } from '@/shared/api/httpClient';
+import { apiFetch, type Profile } from '@/shared/api/httpClient';
 import { useState } from 'react';
 import { UnitPricePanel } from './UnitPricePanel';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useOutletContext } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, Calculator, Check, Copy } from 'lucide-react';
-import { WORKBENCH_TOOLS, unitPricePath } from '@/app/layouts/navigation';
+import { DifferencePanel } from './DifferencePanel';
+import { MstPanel } from './MstPanel';
+import { BhxhPanel, ImportPanel } from './BhxhPanel';
+import { workbenchFor } from '@/app/layouts/navigation';
 import { calcForwardVat, calcReverseVat } from '@/engines/calc/vatCalculator';
 import { formatVnd } from '@/shared/utils/format';
 
@@ -13,20 +16,24 @@ const vatRates = [0, 5, 8, 10];
 
 export function TaxToolsPage() {
   const [params] = useSearchParams();
-  const unit = params.get('tool') === 'unit';
+  const user = useOutletContext<Profile>();
+  const tools = workbenchFor(user).filter(t => t.deskId === 'tax');
+  const key = params.get('tool') ?? 'vat';
+  const current = tools.find(t => t.id === 'tax-' + key);
+  const needsRate = ['vat', 'unit', 'cit'].includes(key);
   const [amount, setAmount] = useState(1_080_000);
-  const vat = useQuery({ queryKey: ['vat'], queryFn: () => apiFetch<number>('/settings/vat'), staleTime: 0 });
+  const vat = useQuery({ queryKey: ['vat'], queryFn: () => apiFetch<number>('/settings/vat'), enabled: needsRate, staleTime: 0 });
   const [selected, setRate] = useState<number>();
   const [copied, setCopied] = useState<'fwd' | 'rev' | null>(null);
 
-  if (vat.isError) return <p className="error">Không tải được thuế suất. <button className="btn" onClick={() => vat.refetch()}>Thử lại</button></p>;
-  if (vat.data === undefined || (!unit && vat.isFetching)) return <p role="status" className="text-sm text-slate-600">Đang tải thuế suất…</p>;
+  if (!current) return <p className="error">Công cụ không khả dụng với tài khoản này. <Link to="/tax">Về Thuế</Link></p>;
+  if (needsRate && vat.isError) return <p className="error">Không tải được thuế suất. <button className="btn" onClick={() => vat.refetch()}>Thử lại</button></p>;
+  if (needsRate && (vat.data === undefined || (key === 'vat' && vat.isFetching))) return <p role="status" className="text-sm text-slate-600">Đang tải thuế suất…</p>;
 
-  const rate = selected ?? vat.data;
+  const defaultRate = vat.data ?? 0;
+  const rate = selected ?? defaultRate;
   const forward = calcForwardVat(amount, rate);
   const reverse = calcReverseVat(amount, rate);
-  const upcoming = WORKBENCH_TOOLS.filter(t => t.deskId === 'tax' && t.status === 'planned');
-
   async function copy(kind: 'fwd' | 'rev') {
     const res = kind === 'fwd' ? forward : reverse;
     try {
@@ -48,24 +55,28 @@ export function TaxToolsPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="title">{unit ? 'Tính đơn giá từ tổng tiền' : 'Tính VAT, Tra cứu MST & BHXH 2 cấp'}</h1>
-          <p className="mt-1 text-sm text-slate-500">{unit ? 'Nhập tổng đã gồm VAT và số lượng để tách thuế và tính đơn giá.' : 'Công cụ tính thuế giá trị gia tăng xuôi/ngược theo chuẩn làm tròn hóa đơn'}</p>
+          <h1 className="title">{current.name}</h1>
+          <p className="mt-1 text-sm text-slate-500">{current.desc}</p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600">
+        {needsRate && <span className="inline-flex items-center gap-1.5 rounded border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600">
           <Calculator size={14} className="text-[#1E3A5F]" />Thuế suất mặc định: {vat.data}%
-        </span>
+        </span>}
       </div>
 
-      <nav aria-label="Công cụ thuế" className="flex gap-5 border-b border-slate-200 text-sm font-semibold">
-        {[{ name: 'Tính VAT', path: '/tax', active: !unit }, { name: 'Tính đơn giá', path: unitPricePath, active: unit }].map(({ name, path, active }) => (
-          <Link key={name} to={path} aria-current={active ? 'page' : undefined}
+      <nav aria-label="Công cụ thuế" className="flex flex-wrap gap-x-5 gap-y-2 border-b border-slate-200 text-sm font-semibold">
+        {tools.map(tool => (
+          <Link key={tool.id} to={tool.path ?? '/tax'} aria-current={current === tool ? 'page' : undefined}
             className="border-b-2 border-transparent pb-2 text-slate-500 aria-[current=page]:border-[#1E3A5F] aria-[current=page]:text-[#1E3A5F]">
-            {name}
+            {tool.id === 'tax-unit' ? 'Tính đơn giá' : tool.id === 'tax-vat' ? 'Tính VAT' : tool.name}
           </Link>
         ))}
       </nav>
 
-      {unit ? <UnitPricePanel defaultRate={vat.data} rates={vatRates} /> :
+      {key === 'mst' ? <MstPanel /> :
+       key === 'bhxh' ? <BhxhPanel admin={user.role === 'ADMIN'} /> :
+       key === 'csv' ? <ImportPanel /> :
+       key === 'cit' ? <DifferencePanel defaultRate={defaultRate} /> :
+       key === 'unit' ? <UnitPricePanel defaultRate={defaultRate} rates={vatRates} /> :
       <div className="panel space-y-5 p-5 sm:p-6">
         <div className="grid gap-5 md:grid-cols-[1fr_auto] md:items-end">
           <div className="space-y-2">
@@ -155,25 +166,6 @@ export function TaxToolsPage() {
         </div>
       </div>}
 
-      <section className="space-y-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Các nghiệp vụ tiếp theo trong bàn Thuế</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {upcoming.map(t => {
-            const Icon = t.icon;
-            return (
-              <div key={t.id} className="panel p-4 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900">
-                    <Icon size={15} className="text-[#1E3A5F]" />{t.name}
-                  </span>
-                  <span className="rounded border border-slate-200 bg-[#F4F5F7] px-2 py-0.5 text-xs font-medium text-slate-500">{t.statusLabel}</span>
-                </div>
-                <p className="text-xs text-slate-500">{t.desc}</p>
-              </div>
-            );
-          })}
-        </div>
-      </section>
     </div>
   );
 }

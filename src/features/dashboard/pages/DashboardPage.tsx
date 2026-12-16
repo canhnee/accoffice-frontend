@@ -4,7 +4,7 @@ import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { ArrowUpRight, Check, Copy, Pin, PinOff, Search } from 'lucide-react';
 import {
   DESKS,
-  WORKBENCH_TOOLS,
+  workbenchFor,
   getPaths,
   getPinnedToolIds,
   savePinnedToolIds,
@@ -19,6 +19,7 @@ type LensFilter = 'all' | 'live' | 'pinned' | 'tax-inv' | 'doc-sign';
 export function DashboardPage() {
   const user = useOutletContext<Profile>();
   const navigate = useNavigate();
+  const available = workbenchFor(user);
   const [pins, setPins] = useState(() => getPinnedToolIds(user));
   const [spotlight, setSpotlight] = useState('');
   const [lens, setLens] = useState<LensFilter>('all');
@@ -40,7 +41,7 @@ export function DashboardPage() {
   const navTools = toolsFor(user);
 
   const pinnedTools = pins
-    .map(id => WORKBENCH_TOOLS.find(t => t.id === id))
+    .map(id => available.find(t => t.id === id))
     .filter((t): t is NonNullable<typeof t> => Boolean(t));
 
   function togglePin(id: string, e: React.MouseEvent) {
@@ -50,12 +51,12 @@ export function DashboardPage() {
     savePinnedToolIds(user, next);
   }
 
-  function openTool({ deskId, path }: (typeof WORKBENCH_TOOLS)[number]) {
+  function openTool({ deskId, path }: (typeof available)[number]) {
     const desk = DESKS.find(d => d.id === deskId);
     if (desk) navigate(path ?? desk.path);
   }
 
-  function matches(t: (typeof WORKBENCH_TOOLS)[number]) {
+  function matches(t: (typeof available)[number]) {
     const q = foldVietnamese(spotlight.trim());
     const matchQ = !q || foldVietnamese(`${t.name} ${t.desc} ${t.code} ${t.keywords}`).includes(q);
     const matchL =
@@ -323,7 +324,7 @@ export function DashboardPage() {
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-5">
           {DESKS.map(d => {
             const Icon = d.icon;
-            const list = WORKBENCH_TOOLS.filter(t => t.deskId === d.id);
+            const list = available.filter(t => t.deskId === d.id);
             const isActiveDesk = d.status === 'partial';
             return (
               <div
