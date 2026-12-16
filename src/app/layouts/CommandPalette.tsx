@@ -2,72 +2,39 @@ import { useEffect, useState } from 'react';
 import { Command } from 'cmdk';
 import { useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
+import { foldVietnamese } from '@/shared/utils/format';
+import { home, account, toolsFor } from './navigation';
+import type { Profile } from '@/shared/api/httpClient';
 
-const ITEMS = [
-  { label: 'Trang chủ & Tổng quan', path: '/' },
-  { label: 'Tạo Phiếu YC & Hợp đồng DOCX', path: '/documents' },
-  { label: 'Tiện ích HĐĐT MS-Invoice', path: '/einvoice' },
-  { label: 'Tính VAT, Tra cứu MST & BHXH', path: '/tax' },
-  { label: 'Ký số PDF & Bộ 5 Công cụ PDF', path: '/signing' },
-  { label: 'Kho MinIO & Bài viết Hướng dẫn', path: '/library' },
-  { label: 'Quản trị Hệ thống & Nhật ký', path: '/admin' },
-];
-
-export function CommandPalette() {
+export function CommandPalette({ user }: { user: Profile }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
-
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setOpen((prev) => !prev);
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setOpen(value => !value);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
-
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 rounded border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-100"
-      >
-        <Search className="h-3.5 w-3.5" />
-        <span>Tìm nhanh chức năng...</span>
-        <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px]">Ctrl+K</kbd>
-      </button>
-    );
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/40 pt-24" onClick={() => setOpen(false)}>
-      <div className="w-full max-w-lg rounded-md border border-slate-200 bg-white shadow-lg" onClick={(e) => e.stopPropagation()}>
-        <Command label="Tìm kiếm chức năng">
-          <Command.Input
-            autoFocus
-            placeholder="Nhập tên chức năng..."
-            className="w-full border-b border-slate-200 px-4 py-3 text-sm outline-none"
-          />
-          <Command.List className="max-h-72 overflow-y-auto p-2">
-            <Command.Empty className="py-6 text-center text-xs text-slate-500">Không tìm thấy kết quả.</Command.Empty>
-            {ITEMS.map((item) => (
-              <Command.Item
-                key={item.path}
-                onSelect={() => {
-                  navigate(item.path);
-                  setOpen(false);
-                }}
-                className="cursor-pointer rounded px-3 py-2 text-sm text-slate-700 aria-selected:bg-slate-100"
-              >
-                {item.label}
-              </Command.Item>
-            ))}
-          </Command.List>
-        </Command>
-      </div>
-    </div>
-  );
+  return <>
+    <button onClick={() => setOpen(true)} className="flex min-h-10 w-80 max-w-full items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 text-sm text-slate-600 hover:border-blue-400">
+      <Search size={16} /> Tìm nhanh <kbd className="ml-auto hidden rounded border border-slate-200 bg-white px-1.5 text-xs sm:block">Ctrl K</kbd>
+    </button>
+    <Command.Dialog open={open} onOpenChange={setOpen} label="Tìm nhanh công cụ"
+      filter={(value, search) => foldVietnamese(value).includes(foldVietnamese(search)) ? 1 : 0}>
+      <Command.Input autoFocus placeholder="Nhập tên công cụ…" className="w-full border-b border-slate-200 px-4 py-4" />
+      <Command.List className="max-h-[60vh] overflow-auto p-2">
+        <Command.Empty className="p-4 text-sm">Không tìm thấy công cụ phù hợp.</Command.Empty>
+        {[home, ...toolsFor(user), account].map(({ path, icon: Icon, label, ...item }) =>
+          <Command.Item key={path} value={label + ('description' in item ? ' ' + item.description : '')}
+            onSelect={() => { setOpen(false); navigate(path); }}
+            className="flex cursor-pointer items-center gap-3 rounded p-3 text-sm aria-selected:bg-blue-50 aria-selected:text-blue-800">
+            <Icon size={17} /> {label}
+          </Command.Item>)}
+      </Command.List>
+    </Command.Dialog>
+  </>;
 }
