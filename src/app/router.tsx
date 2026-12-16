@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
 import { AppShell } from './layouts/AppShell';
 import { AccountPage } from '@/features/auth/pages/AccountPage';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
@@ -10,20 +10,19 @@ import { SigningPdfPage } from '@/features/signing/pages/SigningPdfPage';
 import { LibraryPage } from '@/features/library/pages/LibraryPage';
 import { AdminPage } from '@/features/admin/pages/AdminPage';
 
+const pages: RouteObject[] = [
+  { path: 'account', element: <AccountPage /> },
+  { index: true, element: <DashboardPage /> },
+  { path: 'documents', element: <DocumentsPage /> },
+  { path: 'einvoice', element: <EInvoicePage /> },
+  { path: 'tax', element: <TaxToolsPage /> },
+  { path: 'signing', element: <SigningPdfPage /> },
+  { path: 'library', element: <LibraryPage /> },
+  { path: 'admin', element: <AdminPage /> },
+  { path: '*', element: <Navigate to="/" replace /> },
+];
+
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
-  {
-    path: '/',
-    element: <AppShell />,
-    children: [
-      { path: 'account', element: <AccountPage /> },
-      { index: true, element: <DashboardPage /> },
-      { path: 'documents', element: <DocumentsPage /> },
-      { path: 'einvoice', element: <EInvoicePage /> },
-      { path: 'tax', element: <TaxToolsPage /> },
-      { path: 'signing', element: <SigningPdfPage /> },
-      { path: 'library', element: <LibraryPage /> },
-      { path: 'admin', element: <AdminPage /> },
-    ],
-  },
+  { path: '/*', element: <AppShell pages={pages} /> },
 ]);

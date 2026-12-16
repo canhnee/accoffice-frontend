@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { TabLocation } from '@/app/layouts/TabLocation';
+import { useContext, useEffect, useState } from 'react';
 import { Command } from 'cmdk';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Search } from 'lucide-react';
@@ -9,6 +10,7 @@ import type { Profile } from '@/shared/api/httpClient';
 export function CommandPalette({ user }: { user: Profile }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
+  const resume = useContext(TabLocation);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -23,7 +25,7 @@ export function CommandPalette({ user }: { user: Profile }) {
 
   const deskEntries = DESKS.map(d => ({
     key: 'desk-' + d.id,
-    path: d.path,
+    path: resume(d.path),
     label: d.label,
     sub: `${d.code} · ${d.statusLabel}`,
     icon: d.icon,
@@ -45,7 +47,7 @@ export function CommandPalette({ user }: { user: Profile }) {
   const staticEntries = [
     { key: 'home', path: home.path, label: home.label, sub: 'Trang chủ bàn làm việc', icon: home.icon, searchText: 'Tổng quan workspace' },
     ...(user.role === 'ADMIN'
-      ? [{ key: 'admin', path: '/admin', label: 'Quản trị hệ thống', sub: 'Người dùng, nhật ký, cấu hình', icon: DESKS[0].icon, searchText: 'Quản trị admin người dùng nhật ký cấu hình' }]
+      ? [{ key: 'admin', path: resume('/admin'), label: 'Quản trị hệ thống', sub: 'Người dùng, nhật ký, cấu hình', icon: DESKS[0].icon, searchText: 'Quản trị admin người dùng nhật ký cấu hình' }]
       : []),
     { key: 'account', path: account.path, label: account.label, sub: 'Hồ sơ & đổi mật khẩu', icon: account.icon, searchText: 'Tài khoản mật khẩu' },
   ];

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { TabLocation } from '@/app/layouts/TabLocation';
+import { useContext, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { ArrowUpRight, Check, Copy, Pin, PinOff, Search } from 'lucide-react';
@@ -19,6 +20,7 @@ type LensFilter = 'all' | 'live' | 'pinned' | 'tax-inv' | 'doc-sign';
 export function DashboardPage() {
   const user = useOutletContext<Profile>();
   const navigate = useNavigate();
+  const resume = useContext(TabLocation);
   const available = workbenchFor(user);
   const [pins, setPins] = useState(() => getPinnedToolIds(user));
   const [spotlight, setSpotlight] = useState('');
@@ -274,7 +276,7 @@ export function DashboardPage() {
                     if (!tool) return null;
                     const Icon = tool.icon;
                     return (
-                      <Link key={path} to={path} className="group flex items-center justify-between gap-2 py-2.5 text-left">
+                      <Link key={path} to={resume(path)} className="group flex items-center justify-between gap-2 py-2.5 text-left">
                         <div className="flex min-w-0 items-center gap-2.5">
                           <Icon size={15} className="shrink-0 text-[#1E3A5F]" />
                           <span className="truncate text-xs font-medium text-slate-800 group-hover:text-[#1E3A5F]">{tool.label}</span>
@@ -287,7 +289,7 @@ export function DashboardPage() {
               )}
               <div className="flex items-center justify-between border-t border-slate-200 pt-3 text-xs text-slate-500">
                 <span>Lưu tối đa 5 mục gần nhất</span>
-                <Link to="/tax" className="font-medium text-[#1E3A5F] hover:underline">Mở bàn Thuế →</Link>
+                <Link to={resume('/tax')} className="font-medium text-[#1E3A5F] hover:underline">Mở bàn Thuế →</Link>
               </div>
             </div>
           )}
@@ -333,7 +335,7 @@ export function DashboardPage() {
               >
                 <button
                   type="button"
-                  onClick={() => navigate(d.path)}
+                  onClick={() => navigate(resume(d.path))}
                   className="group border-b border-slate-200 p-3.5 text-left transition-colors hover:bg-[#F4F5F7]/70"
                 >
                   <div className="mb-2 flex items-center justify-between gap-2">
