@@ -1,10 +1,16 @@
+import { useQuery } from '@tanstack/react-query';
+import { apiFetch } from '@/shared/api/httpClient';
 import { useState } from 'react';
 import { calcForwardVat, calcReverseVat } from '@/engines/calc/vatCalculator';
 import { formatVnd } from '@/shared/utils/format';
 
 export function TaxToolsPage() {
   const [amount, setAmount] = useState(1_080_000);
-  const [rate, setRate] = useState(8);
+  const vat = useQuery({ queryKey: ['vat'], queryFn: () => apiFetch<number>('/settings/vat'), staleTime: 0 });
+  const [selected, setRate] = useState<number>();
+  if (vat.isError) return <p className="error">Không tải được thuế suất. <button className="btn" onClick={() => vat.refetch()}>Thử lại</button></p>;
+  if (vat.data === undefined || vat.isFetching) return <p>Đang tải thuế suất…</p>;
+  const rate = selected ?? vat.data;
   const forward = calcForwardVat(amount, rate);
   const reverse = calcReverseVat(amount, rate);
 

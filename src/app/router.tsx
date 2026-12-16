@@ -1,5 +1,6 @@
 import { createBrowserRouter } from 'react-router-dom';
 import { AppShell } from './layouts/AppShell';
+import { AccountPage } from '@/features/auth/pages/AccountPage';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { DashboardPage } from '@/features/dashboard/pages/DashboardPage';
 import { DocumentsPage } from '@/features/documents/pages/DocumentsPage';
@@ -15,6 +16,7 @@ export const router = createBrowserRouter([
     path: '/',
     element: <AppShell />,
     children: [
+      { path: 'account', element: <AccountPage /> },
       { index: true, element: <DashboardPage /> },
       { path: 'documents', element: <DocumentsPage /> },
       { path: 'einvoice', element: <EInvoicePage /> },
