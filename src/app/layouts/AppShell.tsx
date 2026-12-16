@@ -1,20 +1,29 @@
-import { useEffect, useState } from 'react';
-import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Activity, useEffect, useState } from 'react';
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useRoutes, type RouteObject } from 'react-router-dom';
 import { LayoutGrid, LogOut, Menu, Shield, X } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch, endSession, post, tokenKey, type Profile } from '@/shared/api/httpClient';
 import { Brand } from './Brand';
 import { CommandPalette } from './CommandPalette';
-import { DESKS, account, getPaths, home, savePaths, toolsFor } from './navigation';
+import { DESKS, account, getPaths, home, savePaths, toolsFor, workbenchFor } from './navigation';
+import { TabLocation } from './TabLocation';
 
-type TabEntry = { path: string; label: string };
+type TabEntry = { path: string; label: string; href: string; views: string[] };
+const overview: TabEntry = { path: '/', label: 'Tổng quan', href: '/', views: ['/'] };
 
-export function AppShell() {
-  const { pathname } = useLocation();
+function TabView({ pages, user, href }: { pages: RouteObject[]; user: Profile; href: string }) {
+  // Bind hidden pages to their own location so another tab cannot change their query.
+  return useRoutes([{ element: <Outlet context={user} />, children: pages }], href);
+}
+
+export function AppShell({ pages }: { pages: RouteObject[] }) {
+  const { pathname: rawPath, search, hash } = useLocation();
+  const pathname = rawPath.replace(/\/+$/, '').toLowerCase() || '/';
+  const href = pathname + search + hash;
   const navigate = useNavigate();
   const [menu, setMenu] = useState(false);
   const [error, setError] = useState('');
-  const [tabs, setTabs] = useState<TabEntry[]>([{ path: '/', label: 'Tổng quan' }]);
+  const [tabs, setTabs] = useState<TabEntry[]>([overview]);
   const token = sessionStorage.getItem(tokenKey);
 
   const { data: user, isError, refetch } = useQuery({
@@ -26,6 +35,12 @@ export function AppShell() {
     refetchOnWindowFocus: true,
     refetchInterval: 60_000,
   });
+
+  // Keep one view per registered tool, regardless of extra query parameters.
+  const tool = new URLSearchParams(search).get('tool');
+  const activeView = user && tool
+    ? workbenchFor(user).find(t => t.path === pathname + '?tool=' + tool)?.path ?? pathname
+    : pathname;
 
   useEffect(() => {
     setMenu(false);
@@ -39,17 +54,26 @@ export function AppShell() {
       : pathname === '/account' ? 'Tài khoản'
       : matched ? (matched.shortName || matched.label)
       : null;
-    if (label) {
-      setTabs(prev => prev.some(t => t.path === pathname) ? prev : [...prev, { path: pathname, label }]);
-    }
-  }, [user, pathname]);
+    if (!label) return;
+    setTabs(prev => {
+      const existing = prev.find(t => t.path === pathname);
+      if (!existing) return [...prev, { path: pathname, label, href, views: [activeView] }];
+      if (existing.href === href) return prev;
+      const views = existing.views.includes(activeView) ? existing.views : [...existing.views, activeView];
+      return prev.map(t => t === existing ? { ...t, href, views } : t);
+    });
+  }, [user, pathname, activeView, href]);
 
   if (!token) return <Navigate to="/login" replace />;
   if (isError) return <div className="p-8 text-sm">Không thể kiểm tra phiên. <button className="btn" onClick={() => refetch()}>Thử lại</button></div>;
   if (!user) return <p role="status" className="p-8 text-sm text-slate-600">Đang kiểm tra phiên…</p>;
-  if (pathname.toLowerCase().startsWith('/admin') && user.role !== 'ADMIN') return <Navigate to="/" replace />;
+  if (pathname.startsWith('/admin') && user.role !== 'ADMIN') return <Navigate to="/" replace />;
 
   const tools = toolsFor(user);
+  const resume = (path: string) => tabs.find(t => t.path === path)?.href ?? path;
+  // Render a newly opened view immediately, before the tab list effect runs.
+  const views = new Set(tabs.flatMap(t => t.views));
+  views.add(activeView);
 
   async function logout() {
     try { await post('/auth/logout'); endSession(); }
@@ -59,9 +83,9 @@ export function AppShell() {
   function closeTab(targetPath: string, e: React.MouseEvent) {
     e.stopPropagation();
     const next = tabs.filter(t => t.path !== targetPath);
-    setTabs(next.length ? next : [{ path: '/', label: 'Tổng quan' }]);
+    setTabs(next.length ? next : [overview]);
     if (pathname === targetPath) {
-      navigate(next[next.length - 1]?.path || '/');
+      navigate(next[next.length - 1]?.href || '/');
     }
   }
 
@@ -96,7 +120,7 @@ export function AppShell() {
               return (
                 <NavLink
                   key={d.id}
-                  to={d.path}
+                  to={resume(d.path)}
                   className={({ isActive }) =>
                     'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ' +
                     (isActive ? 'bg-[#EDF2F7] text-[#1E3A5F] font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-[#1E3A5F]')
@@ -111,10 +135,10 @@ export function AppShell() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <CommandPalette user={user} />
+          <TabLocation.Provider value={resume}><CommandPalette user={user} /></TabLocation.Provider>
           {user.role === 'ADMIN' && (
             <NavLink
-              to="/admin"
+              to={resume('/admin')}
               className={({ isActive }) =>
                 'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ' +
                 (isActive
@@ -157,7 +181,7 @@ export function AppShell() {
             return (
               <div
                 key={tb.path}
-                onClick={() => navigate(tb.path)}
+                onClick={() => navigate(tb.href)}
                 className={
                   'cursor-pointer inline-flex items-center gap-1.5 rounded-t-md border-t border-x px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap ' +
                   (active
@@ -196,7 +220,7 @@ export function AppShell() {
               {[home, ...tools, account].map(({ path, label, icon: Icon }) => (
                 <NavLink
                   key={path}
-                  to={path}
+                  to={resume(path)}
                   end={path === '/'}
                   onClick={() => setMenu(false)}
                   className={({ isActive }) =>
@@ -220,8 +244,21 @@ export function AppShell() {
 
       {error && <div className="mx-auto mt-3 max-w-7xl px-4"><p role="alert" className="error">{error}</p></div>}
 
-      <main key={pathname} className="view-enter mx-auto w-full max-w-[1360px] flex-1 px-4 py-5 sm:px-6 sm:py-6">
-        <Outlet context={user} />
+      <main key={user.id + user.role} className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-5 sm:px-6 sm:py-6">
+        {Array.from(views, view => {
+          const active = view === activeView;
+          // Never retain password forms, including the admin user editor.
+          if (!active && (view === '/account' || view === '/admin')) return null;
+          return (
+            <Activity key={view} mode={active ? 'visible' : 'hidden'}>
+              <div className="view-enter">
+                <TabLocation.Provider value={resume}>
+                  <TabView pages={pages} user={user} href={active ? href : view} />
+                </TabLocation.Provider>
+              </div>
+            </Activity>
+          );
+        })}
       </main>
     </div>
   );
