@@ -3,6 +3,8 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm ci --no-audit --no-fund --silent
 COPY . .
+ARG VITE_DEV_QUICK_LOGIN=true
+ENV VITE_DEV_QUICK_LOGIN=$VITE_DEV_QUICK_LOGIN
 RUN npm run build
 
 FROM nginx:alpine
