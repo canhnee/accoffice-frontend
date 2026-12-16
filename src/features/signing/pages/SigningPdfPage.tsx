@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, FileImage, FileText, Layers, Minimize2, PenTool, Printer } from 'lucide-react';
 import type { SignTab } from '../PdfWorkspace';
 
@@ -16,8 +16,13 @@ const TABS: { id: SignTab; label: string; icon: typeof Layers }[] = [
 
 export function SigningPdfPage() {
   const [params] = useSearchParams();
+  const navigate = useNavigate();
   const raw = params.get('tool') ?? 'merge';
   const active: SignTab = TABS.some(t => t.id === raw) ? (raw as SignTab) : 'merge';
+
+  function handleTabChange(next: SignTab) {
+    navigate(next === 'merge' ? '/signing' : `/signing?tool=${next}`);
+  }
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
@@ -32,7 +37,7 @@ export function SigningPdfPage() {
       <div>
         <h1 className="title">Ký số &amp; Bộ công cụ PDF</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Xử lý PDF nhanh tại trình duyệt (ghép tệp, tách ảnh PNG, gộp ảnh thành PDF A4, nén dung lượng, xuất Word sang PDF) và chuẩn bị tích hợp ký số.
+          Kéo thả tệp để hệ thống tự gợi ý thao tác hoặc chọn công cụ bên dưới. Mọi xử lý PDF chạy tại trình duyệt.
         </p>
       </div>
 
@@ -51,7 +56,7 @@ export function SigningPdfPage() {
       </nav>
 
       <Suspense fallback={<p role="status" className="text-sm text-slate-600">Đang tải bộ công cụ PDF…</p>}>
-        <PdfWorkspace tab={active} />
+        <PdfWorkspace tab={active} onTabChange={handleTabChange} />
       </Suspense>
     </div>
   );
