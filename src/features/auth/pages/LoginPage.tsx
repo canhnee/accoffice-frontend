@@ -20,6 +20,8 @@ function formatCountdown(total: number): string {
 
 export function LoginPage() {
   const quickLogin = import.meta.env.VITE_DEV_QUICK_LOGIN === 'true';
+  const accountantUsername = import.meta.env.VITE_DEV_ACCOUNTANT_USERNAME;
+  const accountantPassword = import.meta.env.VITE_DEV_ACCOUNTANT_PASSWORD;
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -150,6 +152,25 @@ export function LoginPage() {
                 <LogIn size={16} aria-hidden />Đăng nhập nhanh tài khoản Admin
               </button>
               <p className="text-center text-xs text-slate-400">admin / admin123</p>
+              {accountantUsername && accountantPassword && (
+                <>
+                  <button
+                    type="button"
+                    className="btn w-full"
+                    disabled={busy || lockSeconds > 0}
+                    onClick={() => {
+                      setUsername(accountantUsername);
+                      setPassword(accountantPassword);
+                      void login(accountantUsername, accountantPassword);
+                    }}
+                  >
+                    <LogIn size={16} aria-hidden />Đăng nhập nhanh tài khoản Kế toán
+                  </button>
+                  <p className="text-center text-xs text-slate-400">
+                    {accountantUsername} / {accountantPassword}
+                  </p>
+                </>
+              )}
             </div>
           )}
         </form>
