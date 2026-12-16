@@ -63,7 +63,7 @@ export const DESKS: DeskItem[] = [
   { id: 'documents', code: 'DOC', path: '/documents', label: 'Phiếu & Hợp đồng', shortName: 'Biểu mẫu', icon: FileText, status: 'placeholder', statusLabel: 'Đợt 4 · Chờ tích hợp', wave: 'Đợt 4', description: 'Mẫu Word, nhận diện trường điền tự động, hợp đồng bảng giá, xuất và in.' },
   { id: 'einvoice', code: 'INV', path: '/einvoice', label: 'Hóa đơn điện tử', shortName: 'Hóa đơn', icon: Receipt, status: 'placeholder', statusLabel: 'Đợt 6 · Chờ tích hợp', wave: 'Đợt 6', description: 'Tra cứu TK01-MS, khởi tạo mẫu hóa đơn, tải hàng loạt PDF/XML và báo giá.' },
   { id: 'signing', code: 'SIGN', path: '/signing', label: 'Ký số & PDF', shortName: 'Ký số & PDF', icon: PenTool, status: 'placeholder', statusLabel: 'Đợt 5 · Chờ tích hợp', wave: 'Đợt 5', description: 'Ký số từ xa (link TTL), ký trực tiếp trên phiếu và bộ 5 công cụ PDF.' },
-  { id: 'library', code: 'LIB', path: '/library', label: 'Kho tài liệu', shortName: 'Kho tài liệu', icon: FolderOpen, status: 'placeholder', statusLabel: 'Đợt 3 · Chờ tích hợp', wave: 'Đợt 3', description: 'Kho MinIO đa định dạng (>100MB), 40 biểu mẫu ngân hàng và tài liệu nội bộ.' },
+  { id: 'library', code: 'LIB', path: '/library', label: 'Kho tài liệu', shortName: 'Kho tài liệu', icon: FolderOpen, status: 'partial', statusLabel: 'Kho và hướng dẫn', wave: 'Đợt 3', description: 'Kho MinIO đa định dạng (>100MB), biểu mẫu ngân hàng và tài liệu nội bộ.' },
 ];
 
 export const unitPricePath = '/tax?tool=unit';
@@ -82,9 +82,11 @@ export const WORKBENCH_TOOLS: WorkbenchTool[] = [
   { id: 'inv-quote', deskId: 'einvoice', code: 'INV-004', name: 'Mẫu hóa đơn & báo giá', desc: 'Thư viện mẫu hóa đơn và biểu mẫu báo giá chuẩn hóa.', status: 'planned', statusLabel: 'Đợt 6', icon: FileCheck2, group: 'tax-inv', keywords: 'bao gia mau hoa don' },
   { id: 'sign-remote', deskId: 'signing', code: 'SIGN-001', name: 'Ký số từ xa (Link TTL)', desc: 'Tạo liên kết ký số có thời hạn cho khách hàng hoặc lãnh đạo.', status: 'planned', statusLabel: 'Đợt 5', icon: Link2, group: 'doc-sign', keywords: 'ky so tu xa ttl link' },
   { id: 'sign-pdf', deskId: 'signing', code: 'SIGN-003', name: 'Bộ 5 công cụ PDF', desc: 'Gộp PDF, PDF→PNG, Ảnh→PDF, Nén và Cắt trang tại trình duyệt.', status: 'planned', statusLabel: 'Đợt 5', icon: Scissors, group: 'doc-sign', keywords: 'pdf merge nen cat png' },
-  { id: 'lib-minio', deskId: 'library', code: 'LIB-001', name: 'Kho tệp MinIO & thư mục', desc: 'Quản lý cây thư mục tệp lớn (>100MB), ZIP/RAR, bộ cài.', status: 'planned', statusLabel: 'Đợt 3', icon: HardDrive, group: 'lib', keywords: 'minio tep thu muc zip' },
-  { id: 'lib-bank', deskId: 'library', code: 'LIB-003', name: '40 biểu mẫu ngân hàng', desc: 'Ủy nhiệm chi, giấy nộp tiền, mở tài khoản ngân hàng.', status: 'planned', statusLabel: 'Đợt 3', icon: Landmark, group: 'lib', keywords: 'ngan hang bieu mau' },
-  { id: 'lib-kb', deskId: 'library', code: 'LIB-004', name: 'Tài liệu nội bộ & bài viết', desc: 'Quy trình nội bộ và ghi chú cập nhật thông tư thuế.', status: 'planned', statusLabel: 'Đợt 3', icon: BookOpen, group: 'lib', keywords: 'tai lieu noi bo bai viet' },
+  { id: 'lib-minio', deskId: 'library', code: 'LIB-001', name: 'Kho phần mềm và tài liệu', desc: 'Tìm, xem và tải bộ cài, driver hoặc tài liệu.', status: 'live', statusLabel: 'Sẵn sàng', icon: HardDrive, group: 'lib', keywords: 'minio tep thu muc zip' },
+  { id: 'lib-upload', path: '/library?tool=upload', adminOnly: true, deskId: 'library', code: 'LIB-002', name: 'Tải tệp lên', desc: 'Đưa tệp hoặc thư mục vào kho và phân quyền.', status: 'live', statusLabel: 'Admin', icon: FolderOpen, group: 'lib', keywords: 'upload tai len' },
+  { id: 'lib-bank', path: '/library?tool=bank', deskId: 'library', code: 'LIB-003', name: 'Biểu mẫu ngân hàng', desc: 'Tìm hồ sơ đăng ký nộp thuế điện tử theo ngân hàng.', status: 'live', statusLabel: 'Theo kho', icon: Landmark, group: 'lib', keywords: 'ngan hang bieu mau' },
+  { id: 'lib-private', path: '/library?tool=internal', adminOnly: true, deskId: 'library', code: 'LIB-004', name: 'Tài liệu nội bộ', desc: 'Quản lý tệp chỉ dành cho Admin.', status: 'live', statusLabel: 'Admin', icon: ShieldCheck, group: 'lib', keywords: 'noi bo' },
+  { id: 'lib-kb', path: '/library?tool=guides', deskId: 'library', code: 'LIB-005', name: 'Hướng dẫn', desc: 'Tìm và đọc hướng dẫn kỹ thuật.', status: 'live', statusLabel: 'Sẵn sàng', icon: BookOpen, group: 'lib', keywords: 'huong dan markdown bai viet' },
 ];
 
 const tools = [

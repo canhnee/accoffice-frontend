@@ -1,0 +1,89 @@
+import { useState } from 'react';
+import Markdown from 'react-markdown';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiFetch, post } from '@/shared/api/httpClient';
+import { foldVietnamese } from '@/shared/utils/format';
+
+type Guide = { id: number; title: string; bodyMarkdown: string; updatedAt: string };
+
+function Reader({ body }: { body: string }) {
+  const [message, setMessage] = useState('');
+  return <article className="min-w-0 space-y-3 break-words text-sm leading-6 [&_h1]:text-xl [&_h2]:text-lg [&_h3]:font-semibold [&_ol]:list-decimal [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:pl-5">
+    <Markdown skipHtml components={{
+      img: ({ alt }) => <span>{alt}</span>,
+      a: ({ href, children }) => href?.startsWith('https://')
+        ? <a href={href} target="_blank" rel="noreferrer" className="underline">{children}</a> : <span>{children}</span>,
+      pre: ({ children }) => <div className="overflow-hidden rounded-lg bg-slate-900 text-slate-100">
+        <button type="button" className="px-4 py-2 text-xs underline" onClick={async e => {
+          const code = e.currentTarget.nextElementSibling?.textContent ?? '';
+          try { await navigator.clipboard.writeText(code); setMessage('Đã sao chép đoạn lệnh.'); }
+          catch { setMessage('Hãy chọn đoạn lệnh và sao chép thủ công.'); }
+        }}>Sao chép lệnh</button>
+        <pre className="overflow-x-auto px-4 pb-4">{children}</pre>
+      </div>,
+    }}>{body}</Markdown>
+    {message && <p role="status">{message}</p>}
+  </article>;
+}
+
+export default function Guides({ admin }: { admin: boolean }) {
+  const cache = useQueryClient();
+  const { data = [], isPending, isError, refetch } = useQuery({
+    queryKey: ['articles'], queryFn: () => apiFetch<Guide[]>('/articles'), staleTime: 0,
+  });
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<number>();
+  const [draft, setDraft] = useState<Guide>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const shown = data.filter(g => foldVietnamese(g.title + ' ' + g.bodyMarkdown).includes(foldVietnamese(search)));
+  const active = shown.find(g => g.id === selected) ?? shown[0];
+
+  async function save(input: Guide, remove = false) {
+    if (busy || (remove && !confirm('Xóa bài ' + input.title + '?'))) return;
+    setBusy(true); setError('');
+    const url = input.id ? '/articles/' + input.id : '/articles';
+    try {
+      if (remove) await apiFetch(url, { method: 'DELETE' });
+      else {
+        const result = await post<Guide>(url, { title: input.title, bodyMarkdown: input.bodyMarkdown });
+        setSelected(result.id); setSearch('');
+      }
+      setDraft(undefined);
+      await cache.invalidateQueries({ queryKey: ['articles'] });
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  return <div className="grid gap-4 md:grid-cols-[17rem_minmax(0,1fr)]">
+    <aside className="panel min-w-0 space-y-3 p-4">
+      <label className="field">Tìm hướng dẫn<input type="search" value={search} placeholder="Tiêu đề hoặc nội dung" onChange={e => setSearch(e.target.value)} /></label>
+      {admin && <button className="btn primary w-full" disabled={!!draft || busy}
+        onClick={() => setDraft({ id: 0, title: '', bodyMarkdown: '', updatedAt: '' })}>Viết hướng dẫn</button>}
+      {isPending ? <p>Đang tải…</p> : isError ? <button className="btn" onClick={() => refetch()}>Lỗi tải bài. Thử lại</button> :
+        <p className="text-xs text-slate-500">{shown.length} bài viết</p>}
+      {shown.map(g => <button key={g.id} disabled={!!draft || busy} aria-pressed={active?.id === g.id}
+        className="block w-full break-words rounded px-3 py-2 text-left text-sm font-medium hover:bg-slate-50 aria-pressed:bg-slate-100"
+        onClick={() => setSelected(g.id)}>{g.title}</button>)}
+    </aside>
+    <section className="panel min-w-0 space-y-5 p-5">
+      {error && <p className="error" role="alert">{error}</p>}
+      {draft ? <form className="space-y-4" onSubmit={e => { e.preventDefault(); void save(draft); }}>
+        <label className="field">Tiêu đề<input value={draft.title} required maxLength={200} onChange={e => setDraft({...draft, title: e.target.value})} /></label>
+        <label className="field">Nội dung Markdown<textarea required maxLength={100000} className="control py-3 font-mono" rows={10}
+          value={draft.bodyMarkdown} onChange={e => setDraft({...draft, bodyMarkdown: e.target.value})} /></label>
+        <div className="flex gap-2"><button className="btn primary" disabled={busy}>Lưu bài</button>
+          <button className="btn" type="button" disabled={busy} onClick={() => setDraft(undefined)}>Hủy</button></div>
+        <h2 className="font-semibold">Xem trước</h2><Reader body={draft.bodyMarkdown} />
+      </form> : active ? <>
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
+          <div className="min-w-0"><h2 className="break-words text-lg font-semibold">{active.title}</h2>
+            <p className="text-xs text-slate-500">Cập nhật {new Date(active.updatedAt).toLocaleString('vi-VN')}</p></div>
+          {admin && <div className="flex gap-2"><button disabled={busy} className="btn" onClick={() => setDraft(active)}>Sửa bài</button>
+            <button disabled={busy} className="btn" onClick={() => save(active, true)}>Xóa bài</button></div>}
+        </div>
+        <Reader key={active.id} body={active.bodyMarkdown} />
+      </> : <p className="text-sm text-slate-600">{search ? 'Không có bài phù hợp.' : 'Chưa có bài hướng dẫn.'}</p>}
+    </section>
+  </div>;
+}

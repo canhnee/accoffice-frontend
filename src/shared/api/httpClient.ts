@@ -1,4 +1,4 @@
-const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api';
+export const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api';
 export const tokenKey = 'accoffice_token';
 
 export type Profile = { id: number; username: string; fullName: string; role: 'USER' | 'ADMIN' };
