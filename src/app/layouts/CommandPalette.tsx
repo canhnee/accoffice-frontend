@@ -3,7 +3,7 @@ import { Command } from 'cmdk';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Search } from 'lucide-react';
 import { foldVietnamese } from '@/shared/utils/format';
-import { DESKS, WORKBENCH_TOOLS, account, home } from './navigation';
+import { DESKS, workbenchFor, account, home } from './navigation';
 import type { Profile } from '@/shared/api/httpClient';
 
 export function CommandPalette({ user }: { user: Profile }) {
@@ -30,7 +30,7 @@ export function CommandPalette({ user }: { user: Profile }) {
     searchText: `${d.label} ${d.shortName} ${d.description} ${d.code}`,
   }));
 
-  const toolEntries = WORKBENCH_TOOLS.map(t => {
+  const toolEntries = workbenchFor(user).map(t => {
     const desk = DESKS.find(d => d.id === t.deskId);
     return {
       key: 'tool-' + t.id,

@@ -44,6 +44,7 @@ export type DeskItem = {
 };
 
 export type WorkbenchTool = {
+  adminOnly?: boolean;
   path?: string;
   id: string;
   deskId: DeskItem['id'];
@@ -58,7 +59,7 @@ export type WorkbenchTool = {
 };
 
 export const DESKS: DeskItem[] = [
-  { id: 'tax', code: 'TAX', path: '/tax', label: 'Thuế, MST & BHXH', shortName: 'Thuế & MST', icon: Calculator, status: 'partial', statusLabel: '2/6 sẵn sàng', wave: 'Đợt 2', description: 'Tính VAT xuôi/ngược, đơn giá, TNDN, tra cứu MST, BHXH 2 cấp và nhập CSV.' },
+  { id: 'tax', code: 'TAX', path: '/tax', label: 'Thuế, MST & BHXH', shortName: 'Thuế & MST', icon: Calculator, status: 'partial', statusLabel: '6 công cụ', wave: 'Đợt 2', description: 'Tính VAT xuôi/ngược, đơn giá, TNDN, tra cứu MST, BHXH 2 cấp và nhập CSV.' },
   { id: 'documents', code: 'DOC', path: '/documents', label: 'Phiếu & Hợp đồng', shortName: 'Biểu mẫu', icon: FileText, status: 'placeholder', statusLabel: 'Đợt 4 · Chờ tích hợp', wave: 'Đợt 4', description: 'Mẫu Word, nhận diện trường điền tự động, hợp đồng bảng giá, xuất và in.' },
   { id: 'einvoice', code: 'INV', path: '/einvoice', label: 'Hóa đơn điện tử', shortName: 'Hóa đơn', icon: Receipt, status: 'placeholder', statusLabel: 'Đợt 6 · Chờ tích hợp', wave: 'Đợt 6', description: 'Tra cứu TK01-MS, khởi tạo mẫu hóa đơn, tải hàng loạt PDF/XML và báo giá.' },
   { id: 'signing', code: 'SIGN', path: '/signing', label: 'Ký số & PDF', shortName: 'Ký số & PDF', icon: PenTool, status: 'placeholder', statusLabel: 'Đợt 5 · Chờ tích hợp', wave: 'Đợt 5', description: 'Ký số từ xa (link TTL), ký trực tiếp trên phiếu và bộ 5 công cụ PDF.' },
@@ -70,10 +71,10 @@ export const unitPricePath = '/tax?tool=unit';
 export const WORKBENCH_TOOLS: WorkbenchTool[] = [
   { id: 'tax-vat', deskId: 'tax', code: 'TAX-001', name: 'Tính VAT xuôi / ngược', desc: 'Cộng hoặc tách VAT chuẩn hóa đơn (0%, 5%, 8%, 10%), cảnh báo lệch 1 đồng.', status: 'live', statusLabel: 'Sẵn sàng', icon: Percent, group: 'tax-inv', keywords: 'vat thue xuoi nguoc hoa don 8% 10%' },
   { id: 'tax-unit', path: unitPricePath, deskId: 'tax', code: 'TAX-002', name: 'Tính đơn giá & làm tròn', desc: 'Tính ngược đơn giá trước thuế và kiểm soát làm tròn theo dòng hàng.', status: 'live', statusLabel: 'Sẵn sàng', icon: Hash, group: 'tax-inv', keywords: 'don gia lam tron' },
-  { id: 'tax-cit', deskId: 'tax', code: 'TAX-003', name: 'VAT chênh & Thuế TNDN', desc: 'Ước tính nhanh VAT đầu ra/vào và thuế TNDN tạm tính theo kỳ.', status: 'planned', statusLabel: 'Đợt 2', icon: Scale, group: 'tax-inv', keywords: 'tndn vat chenh' },
-  { id: 'tax-mst', deskId: 'tax', code: 'TAX-004', name: 'Tra cứu Mã số thuế (MST)', desc: 'Tra nhanh tên công ty, địa chỉ và tình trạng hoạt động theo MST.', status: 'planned', statusLabel: 'Đợt 2', icon: Building2, group: 'tax-inv', keywords: 'mst ma so thue doanh nghiep' },
-  { id: 'tax-bhxh', deskId: 'tax', code: 'TAX-005', name: 'Tra cứu BHXH 2 cấp', desc: 'Tra tỷ lệ và mức đóng BHXH, BHYT, BHTN cho đơn vị và nhân sự.', status: 'planned', statusLabel: 'Đợt 2', icon: ShieldCheck, group: 'tax-inv', keywords: 'bhxh bao hiem xa hoi' },
-  { id: 'tax-csv', deskId: 'tax', code: 'TAX-006', name: 'Nhập bảng kê CSV', desc: 'Import tệp CSV để tính thuế hoặc tra cứu hàng loạt.', status: 'planned', statusLabel: 'Đợt 2', icon: FileSpreadsheet, group: 'tax-inv', keywords: 'csv import bang ke' },
+  { id: 'tax-cit', path: '/tax?tool=cit', deskId: 'tax', code: 'TAX-003', name: 'VAT chênh & TNDN', desc: 'So sánh giá thu với giá niêm yết và ước tính thuế trên phần chênh.', status: 'live', statusLabel: 'Tính thử', icon: Scale, group: 'tax-inv', keywords: 'tndn vat chenh' },
+  { id: 'tax-mst', path: '/tax?tool=mst', deskId: 'tax', code: 'TAX-004', name: 'Tra cứu MST', desc: 'Tra doanh nghiệp qua VietQR hoặc mở cổng tra cứu cá nhân.', status: 'live', statusLabel: 'DN trực tuyến', icon: Building2, group: 'tax-inv', keywords: 'mst ma so thue doanh nghiep' },
+  { id: 'tax-bhxh', path: '/tax?tool=bhxh', deskId: 'tax', code: 'TAX-005', name: 'Tra cơ quan BHXH', desc: 'Tìm mã và tên cơ quan theo tỉnh, xã hoặc phường.', status: 'live', statusLabel: 'Sẵn sàng', icon: ShieldCheck, group: 'tax-inv', keywords: 'bhxh bao hiem xa hoi' },
+  { id: 'tax-csv', path: '/tax?tool=csv', adminOnly: true, deskId: 'tax', code: 'TAX-006', name: 'Nhập danh mục BHXH', desc: 'Xem trước và cập nhật danh mục từ CSV hoặc TSV.', status: 'live', statusLabel: 'Admin', icon: FileSpreadsheet, group: 'tax-inv', keywords: 'csv import bang ke' },
   { id: 'doc-word', deskId: 'documents', code: 'DOC-001', name: 'Điền mẫu Word tự động', desc: 'Tải mẫu .docx, nhận diện vị trí trường dữ liệu và điền nhanh.', status: 'planned', statusLabel: 'Đợt 4', icon: FileEdit, group: 'doc-sign', keywords: 'word docx mau bieu phieu' },
   { id: 'doc-contract', deskId: 'documents', code: 'DOC-004', name: 'Lập hợp đồng & bảng giá', desc: 'Sinh hợp đồng chuẩn từ bảng giá dịch vụ, xuất DOCX và in.', status: 'planned', statusLabel: 'Đợt 4', icon: FileSignature, group: 'doc-sign', keywords: 'hop dong bang gia' },
   { id: 'inv-tk01', deskId: 'einvoice', code: 'INV-001', name: 'Tra cứu TK01-MS', desc: 'Kiểm tra trạng thái tờ khai đăng ký hóa đơn điện tử TK01-MS.', status: 'planned', statusLabel: 'Đợt 6', icon: FileSearch, group: 'tax-inv', keywords: 'tk01 ms hoa don' },
@@ -123,4 +124,8 @@ export function savePinnedToolIds(user: Profile, ids: string[]) {
     localStorage.setItem('accoffice.' + user.id + '.toolPins', JSON.stringify(ids));
     return true;
   } catch { return false; }
+}
+
+export function workbenchFor(user: Profile) {
+  return WORKBENCH_TOOLS.filter(tool => !tool.adminOnly || user.role === 'ADMIN');
 }
