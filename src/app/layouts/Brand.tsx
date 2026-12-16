@@ -1,5 +1,5 @@
 export function Brand({ size = 'md', showWorkspace = true }: { size?: 'sm' | 'md' | 'lg'; showWorkspace?: boolean }) {
-  const heightClass = size === 'lg' ? 'h-11' : size === 'sm' ? 'h-7' : 'h-8';
+  const heightClass = size === 'lg' ? 'h-10' : size === 'sm' ? 'h-6' : 'h-7';
   return (
     <span className="inline-flex items-center gap-2.5">
       <img
@@ -10,9 +10,9 @@ export function Brand({ size = 'md', showWorkspace = true }: { size?: 'sm' | 'md
       {showWorkspace && (
         <>
           <span className="h-5 w-px bg-slate-200" aria-hidden />
-          <span className="flex flex-col leading-none">
-            <span className="text-sm font-bold tracking-tight text-slate-900">AccOffice</span>
-            <span className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Kế toán</span>
+          <span className="flex flex-col leading-none text-left">
+            <span className="text-sm font-semibold tracking-tight text-[#1E3A5F]">AccOffice</span>
+            <span className="mt-0.5 text-xs font-normal text-slate-500">Kế toán nội bộ</span>
           </span>
         </>
       )}

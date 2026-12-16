@@ -1,17 +1,41 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Lock, LogIn, ShieldCheck, User } from 'lucide-react';
 import { Navigate } from 'react-router-dom';
 import { post, tokenKey } from '@/shared/api/httpClient';
 import { Brand } from '@/app/layouts/Brand';
+
+function parseLockoutSeconds(msg: string): number {
+  const minSec = msg.match(/Thử lại sau\s+(\d+)\s+phút\s+(\d+)\s+giây/i);
+  if (minSec) return Number(minSec[1]) * 60 + Number(minSec[2]);
+  const onlySec = msg.match(/Thử lại sau\s+(\d+)\s+giây/i);
+  if (onlySec) return Number(onlySec[1]);
+  return 0;
+}
+
+function formatCountdown(total: number): string {
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return mins > 0 ? `${mins} phút ${secs} giây` : `${secs} giây`;
+}
 
 export function LoginPage() {
   const quickLogin = import.meta.env.VITE_DEV_QUICK_LOGIN === 'true';
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [lockSeconds, setLockSeconds] = useState(0);
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message] = useState(() => sessionStorage.getItem('loginMessage'));
+
+  useEffect(() => {
+    if (lockSeconds <= 0) return;
+    const timer = window.setInterval(() => {
+      setLockSeconds(prev => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockSeconds > 0]);
+
   if (sessionStorage.getItem(tokenKey)) return <Navigate to="/" replace />;
 
   async function submit(e: FormEvent) {
@@ -23,6 +47,7 @@ export function LoginPage() {
     if (busy) return;
     setBusy(true);
     setError('');
+    setLockSeconds(0);
     try {
       const result = await post<{ accessToken: string }>('/auth/login', {
         username: loginUsername, password: loginPassword,
@@ -32,34 +57,36 @@ export function LoginPage() {
       window.location.replace('/');
     } catch (err) {
       setBusy(false);
-      setError(err instanceof Error ? err.message : 'Đăng nhập thất bại');
+      const msg = err instanceof Error ? err.message : 'Đăng nhập thất bại';
+      const parsed = parseLockoutSeconds(msg);
+      if (parsed > 0) setLockSeconds(parsed);
+      setError(msg);
     }
   }
 
+  const displayError = lockSeconds > 0
+    ? `Đăng nhập sai quá nhiều lần. Thử lại sau ${formatCountdown(lockSeconds)}.`
+    : error;
+
   return (
-    <main className="relative grid min-h-screen place-items-center bg-[#f6f8fb] px-4 py-10">
-      <div
-        className="pointer-events-none fixed inset-0 opacity-45"
-        style={{ backgroundImage: 'radial-gradient(#cbd5e1 1px, transparent 1px)', backgroundSize: '24px 24px' }}
-        aria-hidden
-      />
-      <div className="relative w-full max-w-[440px]">
-        <div className="mb-7 flex flex-col items-center text-center">
+    <main className="grid min-h-screen place-items-center bg-[#F4F5F7] px-4 py-10">
+      <div className="w-full max-w-[420px]">
+        <div className="mb-6 flex flex-col items-center text-center">
           <Brand size="lg" showWorkspace={false} />
-          <p className="mt-3 text-xs font-semibold uppercase tracking-widest text-slate-400">
-            AccOffice · Không gian Kế toán Nội bộ
+          <p className="mt-2.5 text-xs font-medium uppercase tracking-wider text-slate-500">
+            AccOffice · Kế toán Nội bộ
           </p>
         </div>
         <form onSubmit={submit} className="panel space-y-5 p-6 sm:p-8">
           <div className="border-b border-slate-100 pb-4">
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">Đăng nhập hệ thống</h1>
+            <h1 className="title">Đăng nhập hệ thống</h1>
             <p className="mt-1 text-sm text-slate-500">Sử dụng tài khoản nội bộ được cấp để truy cập</p>
           </div>
-          {error ? (
-            <p role="alert" className="error">{error}</p>
+          {displayError ? (
+            <p role="alert" className="error">{displayError}</p>
           ) : (
             message && (
-              <p role="status" className="rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-sm text-[#164e85]">
+              <p role="status" className="rounded-md border border-slate-200 bg-[#EDF2F7] px-3.5 py-2.5 text-sm text-[#1E3A5F]">
                 {message}
               </p>
             )
@@ -97,7 +124,7 @@ export function LoginPage() {
               </div>
             </label>
             <button
-              className="absolute right-1 bottom-1 rounded-md p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+              className="absolute right-1 bottom-1 rounded p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
               type="button"
               aria-label={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
               onClick={() => setVisible(!visible)}
@@ -105,30 +132,28 @@ export function LoginPage() {
               {visible ? <EyeOff size={17} /> : <Eye size={17} />}
             </button>
           </div>
-          <button className="btn primary w-full" disabled={busy}>
-            {busy ? 'Đang xác thực…' : 'Đăng nhập'}
+          <button className="btn primary w-full" disabled={busy || lockSeconds > 0}>
+            {busy ? 'Đang xác thực…' : lockSeconds > 0 ? `Thử lại sau ${formatCountdown(lockSeconds)}` : 'Đăng nhập'}
           </button>
           {quickLogin && (
-            <div className="space-y-2.5 border-t border-slate-100 pt-4">
+            <div className="space-y-2 border-t border-slate-100 pt-4">
               <button
                 type="button"
                 className="btn w-full"
-                disabled={busy}
+                disabled={busy || lockSeconds > 0}
                 onClick={() => {
                   setUsername('admin');
                   setPassword('admin123');
                   void login('admin', 'admin123');
                 }}
               >
-                <LogIn size={16} aria-hidden />Đăng nhập nhanh tài khoản dev
+                <LogIn size={16} aria-hidden />Đăng nhập nhanh tài khoản Admin
               </button>
-              <p className="text-center font-mono text-xs text-slate-400">admin / admin123</p>
+              <p className="text-center text-xs text-slate-400">admin / admin123</p>
             </div>
           )}
         </form>
-        <p className="mt-5 flex items-center justify-center gap-1.5 text-xs text-slate-400">
-          <ShieldCheck size={14} aria-hidden />Kết nối phiên làm việc bảo mật nội bộ
-        </p>
+        
       </div>
     </main>
   );
