@@ -2,14 +2,14 @@
 
 React 19, TypeScript, Vite và Tailwind CSS.
 
-Xem [hướng dẫn chạy local](../../docs/LOCAL-DEVELOPMENT.md) để bật PostgreSQL, MinIO và backend. Từ thư mục frontend chạy các lệnh sau.
+Xem [hướng dẫn chạy local](../../docs/README.md#chạy-local) để bật PostgreSQL, MinIO và backend. Từ thư mục frontend chạy các lệnh sau.
 
 ```powershell
 npm.cmd ci
 npm.cmd run dev
 ```
 
-Giao diện tại http://localhost:5173, proxy /api tới http://127.0.0.1:8080. Vite dùng cổng cố định để giữ đúng URL cấu hình CORS. Mật khẩu quản trị khởi tạo nằm trong docs/.local/access.md sau khi chạy script khởi tạo.
+Giao diện tại http://localhost:5173, proxy /api tới http://127.0.0.1:8080. Vite dùng cổng cố định để giữ đúng URL cấu hình CORS. Trang đăng nhập có nút đăng nhập nhanh bằng admin/admin123 khi VITE_DEV_QUICK_LOGIN=true. Cờ này được bật sẵn trong cấu hình local và .env.example.
 
 ```powershell
 npm.cmd run build
