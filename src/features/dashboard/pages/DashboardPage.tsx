@@ -50,9 +50,9 @@ export function DashboardPage() {
     savePinnedToolIds(user, next);
   }
 
-  function openTool(deskId: string) {
+  function openTool({ deskId, path }: (typeof WORKBENCH_TOOLS)[number]) {
     const desk = DESKS.find(d => d.id === deskId);
-    if (desk) navigate(desk.path);
+    if (desk) navigate(path ?? desk.path);
   }
 
   function matches(t: (typeof WORKBENCH_TOOLS)[number]) {
@@ -132,7 +132,7 @@ export function DashboardPage() {
                   return (
                     <div
                       key={t.id}
-                      onClick={() => openTool(t.deskId)}
+                      onClick={() => openTool(t)}
                       className={
                         'group cursor-pointer rounded-md border p-3 transition-all flex items-center justify-between gap-2.5 ' +
                         (isLive
@@ -357,7 +357,7 @@ export function DashboardPage() {
                     return (
                       <div
                         key={t.id}
-                        onClick={() => openTool(t.deskId)}
+                        onClick={() => openTool(t)}
                         className={
                           'group cursor-pointer rounded-md px-2.5 py-2 flex items-center justify-between gap-2 transition-all ' +
                           (!hit

@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/shared/api/httpClient';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { UnitPricePanel } from './UnitPricePanel';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, Calculator, Check, Copy } from 'lucide-react';
-import { WORKBENCH_TOOLS } from '@/app/layouts/navigation';
+import { WORKBENCH_TOOLS, unitPricePath } from '@/app/layouts/navigation';
 import { calcForwardVat, calcReverseVat } from '@/engines/calc/vatCalculator';
 import { formatVnd } from '@/shared/utils/format';
 
@@ -11,13 +12,15 @@ const presets = [1_000_000, 1_080_000, 10_000_000, 50_000_000];
 const vatRates = [0, 5, 8, 10];
 
 export function TaxToolsPage() {
+  const [params] = useSearchParams();
+  const unit = params.get('tool') === 'unit';
   const [amount, setAmount] = useState(1_080_000);
   const vat = useQuery({ queryKey: ['vat'], queryFn: () => apiFetch<number>('/settings/vat'), staleTime: 0 });
   const [selected, setRate] = useState<number>();
   const [copied, setCopied] = useState<'fwd' | 'rev' | null>(null);
 
   if (vat.isError) return <p className="error">Không tải được thuế suất. <button className="btn" onClick={() => vat.refetch()}>Thử lại</button></p>;
-  if (vat.data === undefined || vat.isFetching) return <p role="status" className="text-sm text-slate-600">Đang tải thuế suất…</p>;
+  if (vat.data === undefined || (!unit && vat.isFetching)) return <p role="status" className="text-sm text-slate-600">Đang tải thuế suất…</p>;
 
   const rate = selected ?? vat.data;
   const forward = calcForwardVat(amount, rate);
@@ -45,14 +48,24 @@ export function TaxToolsPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="title">Tính VAT, Tra cứu MST &amp; BHXH 2 cấp</h1>
-          <p className="mt-1 text-sm text-slate-500">Công cụ tính thuế giá trị gia tăng xuôi/ngược theo chuẩn làm tròn hóa đơn</p>
+          <h1 className="title">{unit ? 'Tính đơn giá từ tổng tiền' : 'Tính VAT, Tra cứu MST & BHXH 2 cấp'}</h1>
+          <p className="mt-1 text-sm text-slate-500">{unit ? 'Nhập tổng đã gồm VAT và số lượng để tách thuế và tính đơn giá.' : 'Công cụ tính thuế giá trị gia tăng xuôi/ngược theo chuẩn làm tròn hóa đơn'}</p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600">
           <Calculator size={14} className="text-[#1E3A5F]" />Thuế suất mặc định: {vat.data}%
         </span>
       </div>
 
+      <nav aria-label="Công cụ thuế" className="flex gap-5 border-b border-slate-200 text-sm font-semibold">
+        {[{ name: 'Tính VAT', path: '/tax', active: !unit }, { name: 'Tính đơn giá', path: unitPricePath, active: unit }].map(({ name, path, active }) => (
+          <Link key={name} to={path} aria-current={active ? 'page' : undefined}
+            className="border-b-2 border-transparent pb-2 text-slate-500 aria-[current=page]:border-[#1E3A5F] aria-[current=page]:text-[#1E3A5F]">
+            {name}
+          </Link>
+        ))}
+      </nav>
+
+      {unit ? <UnitPricePanel defaultRate={vat.data} rates={vatRates} /> :
       <div className="panel space-y-5 p-5 sm:p-6">
         <div className="grid gap-5 md:grid-cols-[1fr_auto] md:items-end">
           <div className="space-y-2">
@@ -140,7 +153,7 @@ export function TaxToolsPage() {
             )}
           </div>
         </div>
-      </div>
+      </div>}
 
       <section className="space-y-3">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Các nghiệp vụ tiếp theo trong bàn Thuế</h2>

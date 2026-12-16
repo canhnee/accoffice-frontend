@@ -34,7 +34,7 @@ export function CommandPalette({ user }: { user: Profile }) {
     const desk = DESKS.find(d => d.id === t.deskId);
     return {
       key: 'tool-' + t.id,
-      path: desk ? desk.path : '/',
+      path: t.path ?? desk?.path ?? '/',
       label: t.name,
       sub: `${desk?.shortName ?? ''} · ${t.code} · ${t.statusLabel}`,
       icon: t.icon,
