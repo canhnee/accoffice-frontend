@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MarkdownEditor } from './MarkdownEditor';
 import Markdown from 'react-markdown';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, post } from '@/shared/api/httpClient';
@@ -8,7 +9,7 @@ type Guide = { id: number; title: string; bodyMarkdown: string; updatedAt: strin
 
 function Reader({ body }: { body: string }) {
   const [message, setMessage] = useState('');
-  return <article className="min-w-0 space-y-3 break-words text-sm leading-6 [&_h1]:text-xl [&_h2]:text-lg [&_h3]:font-semibold [&_ol]:list-decimal [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:pl-5">
+  return <article className="min-w-0 space-y-3 break-words text-sm leading-6 [&_blockquote]:border-l-4 [&_blockquote]:border-slate-300 [&_blockquote]:pl-3 [&_blockquote]:text-slate-600 [&_h1]:font-semibold [&_h2]:font-semibold [&_h1]:text-xl [&_h2]:text-lg [&_h3]:font-semibold [&_ol]:list-decimal [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:pl-5">
     <Markdown skipHtml components={{
       img: ({ alt }) => <span>{alt}</span>,
       a: ({ href, children }) => href?.startsWith('https://')
@@ -55,8 +56,8 @@ export default function Guides({ admin }: { admin: boolean }) {
     finally { setBusy(false); }
   }
 
-  return <div className="grid gap-4 md:grid-cols-[17rem_minmax(0,1fr)]">
-    <aside className="panel min-w-0 space-y-3 p-4">
+  return <div className={draft ? '' : 'grid gap-4 md:grid-cols-[17rem_minmax(0,1fr)]'}>
+    <aside hidden={!!draft} className="panel min-w-0 space-y-3 p-4">
       <label className="field">Tìm hướng dẫn<input type="search" value={search} placeholder="Tiêu đề hoặc nội dung" onChange={e => setSearch(e.target.value)} /></label>
       {admin && <button className="btn primary w-full" disabled={!!draft || busy}
         onClick={() => setDraft({ id: 0, title: '', bodyMarkdown: '', updatedAt: '' })}>Viết hướng dẫn</button>}
@@ -70,11 +71,11 @@ export default function Guides({ admin }: { admin: boolean }) {
       {error && <p className="error" role="alert">{error}</p>}
       {draft ? <form className="space-y-4" onSubmit={e => { e.preventDefault(); void save(draft); }}>
         <label className="field">Tiêu đề<input value={draft.title} required maxLength={200} onChange={e => setDraft({...draft, title: e.target.value})} /></label>
-        <label className="field">Nội dung Markdown<textarea required maxLength={100000} className="control py-3 font-mono" rows={10}
-          value={draft.bodyMarkdown} onChange={e => setDraft({...draft, bodyMarkdown: e.target.value})} /></label>
-        <div className="flex gap-2"><button className="btn primary" disabled={busy}>Lưu bài</button>
+        <MarkdownEditor body={draft.bodyMarkdown} title={draft.title} change={bodyMarkdown => setDraft({...draft, bodyMarkdown})}>
+          <Reader body={draft.bodyMarkdown} />
+        </MarkdownEditor>
+        <div className="flex gap-2"><button className="btn primary" disabled={busy || !draft.title.trim() || !draft.bodyMarkdown.trim()}>Lưu bài</button>
           <button className="btn" type="button" disabled={busy} onClick={() => setDraft(undefined)}>Hủy</button></div>
-        <h2 className="font-semibold">Xem trước</h2><Reader body={draft.bodyMarkdown} />
       </form> : active ? <>
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
           <div className="min-w-0"><h2 className="break-words text-lg font-semibold">{active.title}</h2>

@@ -6,6 +6,16 @@ export type Item = {
 };
 export type Banks = Record<string, string>;
 
+export function folderPaths(files: Item[]) {
+  const paths = new Set<string>();
+  for (const file of files) {
+    if (!file.prefixPath) continue;
+    const parts = file.prefixPath.split('/');
+    parts.forEach((_, i) => paths.add(parts.slice(0, i + 1).join('/')));
+  }
+  return Array.from(paths).sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+}
+
 export function sizeText(bytes: number) {
   const units = ['B', 'KiB', 'MiB', 'GiB'];
   let i = 0;
