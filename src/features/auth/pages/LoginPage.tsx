@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, LogIn } from 'lucide-react';
 import { Navigate } from 'react-router-dom';
 import { post, tokenKey } from '@/shared/api/httpClient';
 import { Brand } from '@/app/layouts/Brand';
 
 export function LoginPage() {
+  const quickLogin = import.meta.env.VITE_DEV_QUICK_LOGIN === 'true';
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -15,10 +16,17 @@ export function LoginPage() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    await login(username, password);
+  }
+
+  async function login(loginUsername: string, loginPassword: string) {
+    if (busy) return;
     setBusy(true);
     setError('');
     try {
-      const result = await post<{ accessToken: string }>('/auth/login', { username, password });
+      const result = await post<{ accessToken: string }>('/auth/login', {
+        username: loginUsername, password: loginPassword,
+      });
       sessionStorage.removeItem('loginMessage');
       sessionStorage.setItem(tokenKey, result.accessToken);
       window.location.replace('/');
@@ -50,6 +58,16 @@ export function LoginPage() {
           </button>
         </div>
         <button className="btn primary w-full" disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
+        {quickLogin && <div className="space-y-3 border-t border-slate-200 pt-5">
+          <button type="button" className="btn w-full" disabled={busy} onClick={() => {
+            setUsername('admin');
+            setPassword('admin123');
+            void login('admin', 'admin123');
+          }}>
+            <LogIn size={17} aria-hidden />Đăng nhập nhanh tài khoản dev
+          </button>
+          <p className="text-center text-xs text-slate-600">admin / admin123</p>
+        </div>}
       </form>
     </div>
   </main>;
