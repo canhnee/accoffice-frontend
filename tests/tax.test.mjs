@@ -48,13 +48,26 @@ test('reject invalid money, quantities and rates', () => {
   for (const rate of [-1, 101, NaN]) assert.ok(calcUnitPrice('100', '1', rate).error);
 });
 
-test('package scenario separates VAT once and respects an explicit override', () => {
-  assert.deepEqual(difference(1080000, 864000, 216000, 8, 20), {
-    margin: 216000, net: 1000000, vatAmount: 80000, base: 200000,
-    incomeTax: 40000, taxes: 120000, collection: 1120000,
+test('package scenario matches htechvn VAT chenh and TNDN formula', () => {
+  assert.deepEqual(difference(1_000_000, 756_000, 1_800_000, 8, 20), {
+    margin: 244_000,
+    net: 925_926,
+    vatAmount: 133_333,
+    base: 966_667,
+    incomeTax: 193_333,
+    taxes: 326_666,
+    collection: 1_252_592,
   });
-  assert.equal(difference(1080000, 864000, 108000, 8, 13).incomeTax, 13000);
-  assert.equal(difference(30, 50, 0, 0, 20).collection, 30);
+  assert.deepEqual(difference(2_000_000, 864_000, 3_000_000, 10, 18), {
+    margin: 1_136_000,
+    net: 1_818_182,
+    vatAmount: 272_727,
+    base: 1_941_818,
+    incomeTax: 349_527,
+    taxes: 622_254,
+    collection: 2_440_436,
+  });
+  assert.equal(difference(30, 50, 0, 0, 20).incomeTax, 0);
   assert.equal(difference(10, 0, 5, 0, 10).incomeTax, 1);
   for (const value of ['', '-1', '1.5', '1e6', '1000000000000']) {
     assert.equal(difference(money(value), 0, 0, 8, 10), null);

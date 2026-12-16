@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Copy } from 'lucide-react';
 import { calcUnitPrice } from '@/engines/calc/unitPriceCalculator';
+import { MoneyInput } from '@/shared/components/MoneyInput';
 
 function difference(delta: bigint) {
   return (delta > 0n ? '+' : '') + delta.toLocaleString('vi-VN') + ' đ';
@@ -26,10 +27,14 @@ export function UnitPricePanel({ defaultRate, rates }: { defaultRate: number; ra
   return (
     <section className="panel space-y-5 p-5 sm:p-6">
       <div className="grid gap-4 md:grid-cols-[2fr_1fr_auto] md:items-end">
-        <label className="field min-w-0">
-          <span>Tổng đã gồm VAT (VND)</span>
-          <input inputMode="numeric" value={total} onChange={e => { setTotal(e.target.value); setMessage(''); }} />
-        </label>
+        <div className="field min-w-0">
+          <label htmlFor="unit-total-input">Tổng đã gồm VAT (VND)</label>
+          <MoneyInput
+            id="unit-total-input"
+            value={total}
+            onValueChange={v => { setTotal(v); setMessage(''); }}
+          />
+        </div>
         <label className="field min-w-0">
           <span>Số lượng</span>
           <input inputMode="decimal" value={quantity} onChange={e => { setQuantity(e.target.value); setMessage(''); }} />

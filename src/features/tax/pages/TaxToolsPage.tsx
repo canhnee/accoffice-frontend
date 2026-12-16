@@ -9,6 +9,7 @@ import { MstPanel } from './MstPanel';
 import { BhxhPanel, ImportPanel } from './BhxhPanel';
 import { workbenchFor } from '@/app/layouts/navigation';
 import { calcForwardVat, calcReverseVat } from '@/engines/calc/vatCalculator';
+import { MoneyInput } from '@/shared/components/MoneyInput';
 import { formatVnd } from '@/shared/utils/format';
 
 const presets = [1_000_000, 1_080_000, 10_000_000, 50_000_000];
@@ -21,7 +22,7 @@ export function TaxToolsPage() {
   const key = params.get('tool') ?? 'vat';
   const current = tools.find(t => t.id === 'tax-' + key);
   const needsRate = ['vat', 'unit', 'cit'].includes(key);
-  const [amount, setAmount] = useState(1_080_000);
+  const [rawAmount, setRawAmount] = useState('1080000');
   const vat = useQuery({ queryKey: ['vat'], queryFn: () => apiFetch<number>('/settings/vat'), enabled: needsRate, staleTime: 0 });
   const [selected, setRate] = useState<number>();
   const [copied, setCopied] = useState<'fwd' | 'rev' | null>(null);
@@ -30,10 +31,12 @@ export function TaxToolsPage() {
   if (needsRate && vat.isError) return <p className="error">Không tải được thuế suất. <button className="btn" onClick={() => vat.refetch()}>Thử lại</button></p>;
   if (needsRate && (vat.data === undefined || (key === 'vat' && vat.isFetching))) return <p role="status" className="text-sm text-slate-600">Đang tải thuế suất…</p>;
 
+  const amount = rawAmount === '' ? 0 : Number(rawAmount);
   const defaultRate = vat.data ?? 0;
   const rate = selected ?? defaultRate;
   const forward = calcForwardVat(amount, rate);
   const reverse = calcReverseVat(amount, rate);
+
   async function copy(kind: 'fwd' | 'rev') {
     const res = kind === 'fwd' ? forward : reverse;
     try {
@@ -78,24 +81,24 @@ export function TaxToolsPage() {
        key === 'cit' ? <DifferencePanel defaultRate={defaultRate} /> :
        key === 'unit' ? <UnitPricePanel defaultRate={defaultRate} rates={vatRates} /> :
       <div className="panel space-y-5 p-5 sm:p-6">
-        <div className="grid gap-5 md:grid-cols-[1fr_auto] md:items-end">
-          <div className="space-y-2">
-            <label className="field max-w-sm">
-              <span>Số tiền (VND)</span>
-              <input
-                type="number"
-                value={amount}
-                onChange={(e) => setAmount(Number(e.target.value) || 0)}
-                className="text-base font-semibold"
+        <div className="flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
+          <div className="w-full max-w-sm space-y-2">
+            <div className="field">
+              <label htmlFor="vat-amount-input">Số tiền (VND)</label>
+              <MoneyInput
+                id="vat-amount-input"
+                value={rawAmount}
+                onValueChange={setRawAmount}
+                className="text-base"
               />
-            </label>
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {presets.map(p => (
                 <button
                   key={p}
                   type="button"
-                  onClick={() => setAmount(p)}
-                  className={'rounded border px-2.5 py-1 text-xs font-medium transition-colors ' +
+                  onClick={() => setRawAmount(String(p))}
+                  className={'rounded border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors ' +
                     (amount === p ? 'border-[#1E3A5F] bg-[#EDF2F7] text-[#1E3A5F]' : 'border-slate-200 bg-[#F4F5F7] text-slate-600 hover:bg-slate-100')}
                 >
                   {formatVnd(p)}
@@ -135,9 +138,9 @@ export function TaxToolsPage() {
               </div>
             </div>
             <dl className="mt-4 space-y-2.5 text-sm">
-              <div className="flex justify-between text-slate-600"><dt>Trước thuế</dt><dd className="font-semibold text-slate-900">{formatVnd(forward.preTax)}</dd></div>
-              <div className="flex justify-between text-slate-600"><dt>VAT ({rate}%)</dt><dd className="font-semibold text-slate-900">{formatVnd(forward.vat)}</dd></div>
-              <div className="flex justify-between border-t border-slate-200 pt-2.5 text-base font-semibold text-slate-900"><dt>Tổng cộng</dt><dd className="text-[#1E3A5F]">{formatVnd(forward.total)}</dd></div>
+              <div className="flex justify-between text-slate-600"><dt>Trước thuế</dt><dd className="font-semibold tabular-nums text-slate-900">{formatVnd(forward.preTax)}</dd></div>
+              <div className="flex justify-between text-slate-600"><dt>VAT ({rate}%)</dt><dd className="font-semibold tabular-nums text-slate-900">{formatVnd(forward.vat)}</dd></div>
+              <div className="flex justify-between border-t border-slate-200 pt-2.5 text-base font-semibold text-slate-900"><dt>Tổng cộng</dt><dd className="tabular-nums text-[#1E3A5F]">{formatVnd(forward.total)}</dd></div>
             </dl>
           </div>
 
@@ -152,9 +155,9 @@ export function TaxToolsPage() {
               </div>
             </div>
             <dl className="mt-4 space-y-2.5 text-sm">
-              <div className="flex justify-between text-slate-600"><dt>Trước thuế</dt><dd className="font-semibold text-slate-900">{formatVnd(reverse.preTax)}</dd></div>
-              <div className="flex justify-between text-slate-600"><dt>VAT ({rate}%)</dt><dd className="font-semibold text-slate-900">{formatVnd(reverse.vat)}</dd></div>
-              <div className="flex justify-between border-t border-slate-200 pt-2.5 text-base font-semibold text-slate-900"><dt>Tổng cộng</dt><dd className="text-[#1E3A5F]">{formatVnd(reverse.total)}</dd></div>
+              <div className="flex justify-between text-slate-600"><dt>Trước thuế</dt><dd className="font-semibold tabular-nums text-slate-900">{formatVnd(reverse.preTax)}</dd></div>
+              <div className="flex justify-between text-slate-600"><dt>VAT ({rate}%)</dt><dd className="font-semibold tabular-nums text-slate-900">{formatVnd(reverse.vat)}</dd></div>
+              <div className="flex justify-between border-t border-slate-200 pt-2.5 text-base font-semibold text-slate-900"><dt>Tổng cộng</dt><dd className="tabular-nums text-[#1E3A5F]">{formatVnd(reverse.total)}</dd></div>
             </dl>
             {reverse.oneVndWarning && (
               <div className="mt-3 flex items-center gap-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-[#B45309]">

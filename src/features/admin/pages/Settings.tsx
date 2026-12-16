@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
 import { apiFetch } from '@/shared/api/httpClient';
+import { MoneyInput } from '@/shared/components/MoneyInput';
 
 type Config = {
   vatRate: number;
@@ -55,10 +56,16 @@ export function Settings() {
           <label className="field col-span-2 sm:col-span-1">Tên gói
             <input required maxLength={120} value={pkg.label} onChange={e => edit({ packages: packages.map((p, n) => n === i ? { ...p, label: e.target.value } : p) })} />
           </label>
-          <label className="field">Giá (VND)
-            <input required type="number" min="0" max="999999999999" step="1" value={Number.isNaN(pkg.price) ? '' : pkg.price}
-              onChange={e => edit({ packages: packages.map((p, n) => n === i ? { ...p, price: e.target.valueAsNumber } : p) })} />
-          </label>
+          <div className="field">
+            <label htmlFor={`pkg-price-${i}`}>Giá (VND)</label>
+            <MoneyInput
+              id={`pkg-price-${i}`}
+              required
+              maxDigits={12}
+              value={Number.isNaN(pkg.price) ? '' : String(pkg.price)}
+              onValueChange={v => edit({ packages: packages.map((p, n) => n === i ? { ...p, price: v === '' ? Number.NaN : Number(v) } : p) })}
+            />
+          </div>
           <button className="btn" type="button" aria-label={'Xóa gói ' + (i + 1)} disabled={packages.length === 1}
             onClick={() => edit({ packages: packages.filter((_, n) => n !== i) })}><Trash2 size={16} /></button>
         </div>)}

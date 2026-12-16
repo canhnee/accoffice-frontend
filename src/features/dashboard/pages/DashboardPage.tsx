@@ -13,6 +13,7 @@ import {
 } from '@/app/layouts/navigation';
 import { calcForwardVat, calcReverseVat } from '@/engines/calc/vatCalculator';
 import { apiFetch, type Profile } from '@/shared/api/httpClient';
+import { MoneyInput } from '@/shared/components/MoneyInput';
 import { foldVietnamese, formatVnd } from '@/shared/utils/format';
 
 type LensFilter = 'all' | 'live' | 'pinned' | 'tax-inv' | 'doc-sign';
@@ -27,7 +28,7 @@ export function DashboardPage() {
   const [lens, setLens] = useState<LensFilter>('all');
   const [focalTab, setFocalTab] = useState<'vat' | 'recent'>('vat');
   const [vatMode, setVatMode] = useState<'forward' | 'reverse'>('reverse');
-  const [vatAmount, setVatAmount] = useState(10_800_000);
+  const [rawVatAmount, setRawVatAmount] = useState('10800000');
   const [selectedRate, setSelectedRate] = useState<number>();
   const [copied, setCopied] = useState(false);
 
@@ -37,6 +38,7 @@ export function DashboardPage() {
     staleTime: 60_000,
   });
 
+  const vatAmount = rawVatAmount === '' ? 0 : Number(rawVatAmount);
   const rate = selectedRate ?? vatQuery.data ?? 8;
   const vatResult = vatMode === 'forward' ? calcForwardVat(vatAmount, rate) : calcReverseVat(vatAmount, rate);
   const recentPaths = getPaths(user, 'recent');
@@ -225,16 +227,12 @@ export function DashboardPage() {
                     ))}
                   </div>
                 </div>
-                <div className="relative">
-                  <input
-                    type="number"
-                    value={vatAmount}
-                    onChange={e => setVatAmount(Number(e.target.value) || 0)}
-                    aria-label="Số tiền tính VAT"
-                    className="w-full rounded-md border border-slate-300 bg-[#F4F5F7] py-2 pr-12 pl-3 text-base font-semibold text-slate-900 focus:border-[#1E3A5F] focus:bg-white focus:outline-none"
-                  />
-                  <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-slate-500">VNĐ</span>
-                </div>
+                <MoneyInput
+                  value={rawVatAmount}
+                  onValueChange={setRawVatAmount}
+                  aria-label="Số tiền tính VAT"
+                  className="border-slate-300 bg-[#F4F5F7] text-base focus:bg-white"
+                />
               </div>
 
               <div className="space-y-1.5 rounded-md border border-slate-200 bg-[#F4F5F7] p-3 text-xs">

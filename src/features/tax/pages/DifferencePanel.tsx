@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/shared/api/httpClient';
 import { formatVnd } from '@/shared/utils/format';
+import { MoneyInput } from '@/shared/components/MoneyInput';
 import { difference, money } from '@/engines/calc/difference';
 
 export function DifferencePanel({ defaultRate }: { defaultRate: number }) {
@@ -20,8 +21,7 @@ export function DifferencePanel({ defaultRate }: { defaultRate: number }) {
 
   return <section className="panel space-y-5 p-5">
     <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
-      Tính thử, chờ kế toán xác nhận. Giả định giá đã gồm VAT. Tiền xuất chênh mặc định là phần giá thu vượt giá niêm yết.
-      TNDN ước tính bằng phần xuất chênh đã tách VAT nhân tỷ lệ bạn chọn. Tổng thu giả định thu thêm khoản TNDN này.
+      Giá bán, giá niêm yết và tiền xuất chênh đều đã gồm VAT. Tổng VAT tính trên tiền xuất chênh; thuế chênh lệch (TNDN) tính trên phần tiền xuất chênh vượt giá niêm yết sau khi tách VAT.
     </p>
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <label className="field">Gói dịch vụ
@@ -35,13 +35,38 @@ export function DifferencePanel({ defaultRate }: { defaultRate: number }) {
           {prices.data?.map(p => <option key={p.label} value={p.label}>{p.label} · {formatVnd(p.price)}</option>)}
         </select>
       </label>
-      <label className="field">Giá niêm yết (đ)
-        <input inputMode="numeric" value={price} onChange={e => { setPlan(''); setList(e.target.value); }} />
-      </label>
-      <label className="field">Giá thu khách (đ)<input inputMode="numeric" value={gross} onChange={e => setGross(e.target.value)} /></label>
+      <div className="field">
+        <label htmlFor="diff-list-price">Giá niêm yết (đ)</label>
+        <MoneyInput
+          id="diff-list-price"
+          value={price}
+          maxDigits={12}
+          suffix="đ"
+          onValueChange={v => { setPlan(''); setList(v); }}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="diff-gross-price">Giá thu khách (đ)</label>
+        <MoneyInput
+          id="diff-gross-price"
+          value={gross}
+          maxDigits={12}
+          suffix="đ"
+          onValueChange={setGross}
+        />
+      </div>
       <div>
-        <label className="field">Tiền xuất chênh (đ)<input inputMode="numeric" value={extra} onChange={e => setOverride(e.target.value)} /></label>
-        {override !== undefined && <button className="text-sm underline" onClick={() => setOverride(undefined)}>Dùng lại chênh lệch tự động</button>}
+        <div className="field">
+          <label htmlFor="diff-extra-price">Tiền xuất chênh (đ)</label>
+          <MoneyInput
+            id="diff-extra-price"
+            value={extra}
+            maxDigits={12}
+            suffix="đ"
+            onValueChange={setOverride}
+          />
+        </div>
+        {override !== undefined && <button type="button" className="mt-1 text-sm underline" onClick={() => setOverride(undefined)}>Dùng lại chênh lệch tự động</button>}
       </div>
       <label className="field">VAT (%)<select value={vat} onChange={e => setVat(Number(e.target.value))}>
         {[0,5,8,10].map(x => <option key={x}>{x}</option>)}
@@ -53,8 +78,12 @@ export function DifferencePanel({ defaultRate }: { defaultRate: number }) {
     {prices.isError && <p role="alert">Chưa tải được bảng giá. Bạn có thể nhập tay hoặc <button className="underline" onClick={() => prices.refetch()}>thử lại</button>.</p>}
     {!r ? <p role="alert" className="error">Nhập số tiền nguyên không âm, tối đa 12 chữ số.</p> :
       <dl className="grid gap-x-8 gap-y-3 rounded-lg bg-slate-50 p-4 sm:grid-cols-2">
-        {Object.entries({ 'Giá thu chưa VAT': r.net, 'VAT đầu ra': r.vatAmount, 'Chênh giá gồm VAT': r.margin,
-          'Xuất chênh chưa VAT': r.base, 'TNDN ước tính': r.incomeTax, 'Tổng thuế': r.taxes, 'Tổng thu dự kiến': r.collection
+        {Object.entries({
+          'Giá thu chưa VAT': r.net,
+          [`Tổng VAT (${vat}%)`]: r.vatAmount,
+          [`Thuế chênh lệch (${cit}%)`]: r.incomeTax,
+          [`Tổng thuế (${vat}% + ${cit}%)`]: r.taxes,
+          'Tổng thu': r.collection,
         }).map(([label, amount]) => <div key={label} className="flex flex-wrap justify-between gap-1 border-b border-slate-200 py-2 text-sm">
           <dt>{label}</dt><dd className="font-semibold tabular-nums text-[#1E3A5F]">{formatVnd(amount)}</dd>
         </div>)}
