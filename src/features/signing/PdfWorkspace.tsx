@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { useQuery } from '@tanstack/react-query';
-import { renderAsync } from 'docx-preview';
+import { renderWordPreview, wordPrintPage } from '@/engines/docx/print';
 import {
   AlertTriangle,
   ArrowDown,
@@ -754,12 +754,6 @@ function CompressPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
   );
 }
 
-const wordPrintPage = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data: blob:; style-src 'unsafe-inline'">
-<style>body{margin:0}a{pointer-events:none}
-@page{size:A4;margin:0}
-@media print{.docx-wrapper{display:block!important;padding:0!important;background:white!important}
-section.docx{box-shadow:none!important;margin:0!important;break-after:page}section.docx:last-child{break-after:auto}}</style><body></body>`;
-
 function WordToPdfPanel({ seed }: { seed: DropSeed }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -826,11 +820,7 @@ function WordToPdfPanel({ seed }: { seed: DropSeed }) {
             if (!doc?.body || doc.body.dataset.started) return;
             doc.body.dataset.started = '1';
             try {
-              const buf = await file.arrayBuffer();
-              await renderAsync(buf, doc.body, doc.head, { renderAltChunks: false, useBase64URL: true });
-              if (!doc.querySelector('section.docx')) throw new Error();
-              doc.querySelectorAll('a').forEach(a => a.removeAttribute('href'));
-              await doc.fonts.ready;
+              await renderWordPreview(doc, file);
               setStatus('');
             } catch {
               setStatus('');
