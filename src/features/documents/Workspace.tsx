@@ -425,6 +425,7 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
 
   async function handleSaveDraft() {
     if (!activeTemplate) return;
+    const saveSeq = draftLoadSeq.current;
     setError('');
     setDraftNotice('');
     setDraftBusy(true);
@@ -443,17 +444,22 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
           savedAt: new Date().toISOString(),
         },
       });
+      if (draftLoadSeq.current !== saveSeq) return;
       setDraftId(saved.id);
       setDraftNotice(`Đã lưu bản nháp "${saved.name}" vào Tệp của tôi.`);
     } catch (e) {
+      if (draftLoadSeq.current !== saveSeq) return;
       setError(e instanceof Error ? e.message : 'Không lưu được bản nháp.');
     } finally {
-      setDraftBusy(false);
+      if (draftLoadSeq.current === saveSeq) {
+        setDraftBusy(false);
+      }
     }
   }
 
   async function selectTemplate(tpl: Template) {
     draftLoadSeq.current += 1;
+    setDraftBusy(false);
     setError('');
     setMstNotice('');
     setDraftId(null);
@@ -479,6 +485,7 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
 
   async function useBuiltInSample(samplePath: string, category: 'FORM' | 'CONTRACT', label: string) {
     draftLoadSeq.current += 1;
+    setDraftBusy(false);
     setError('');
     setMstNotice('');
     setDraftId(null);

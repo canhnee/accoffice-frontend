@@ -641,22 +641,37 @@ export function PersonalStoragePage() {
                   </button>
                 </div>
               ))}
-              {trashQuery.data?.files.map((f) => (
-                <div key={`tr-${f.id}`} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="font-medium text-sm text-slate-800">{f.name}</div>
-                    <div className="text-xs text-slate-500">{sizeText(f.size)} · Xóa lúc {formatVnDate(f.deletedAt)} · Hạn xóa hẳn: {formatVnDate(f.purgeAfter)}</div>
+              {trashQuery.data?.files.map((f) => {
+                const isPurging = f.status === 'PURGING';
+                return (
+                  <div key={`tr-${f.id}`} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-medium text-sm text-slate-800 inline-flex items-center gap-2">
+                        <span>{f.name}</span>
+                        {isPurging && (
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
+                            Đang xóa / Xóa lỗi
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {sizeText(f.size)} · Xóa lúc {formatVnDate(f.deletedAt)}
+                        {!isPurging && ` · Hạn xóa hẳn: ${formatVnDate(f.purgeAfter)}`}
+                      </div>
+                    </div>
+                    <div className="flex gap-1.5">
+                      {!isPurging && (
+                        <button type="button" className="btn text-xs py-1 px-2 inline-flex items-center gap-1" onClick={() => handleRestore(f.id, 'FILE')}>
+                          <ArchiveRestore size={13} /> Khôi phục
+                        </button>
+                      )}
+                      <button type="button" className="btn text-xs py-1 px-2 text-rose-700" onClick={() => handlePurgePermanent(f.id)}>
+                        {isPurging ? 'Thử lại xóa' : 'Xóa vĩnh viễn'}
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex gap-1.5">
-                    <button type="button" className="btn text-xs py-1 px-2 inline-flex items-center gap-1" onClick={() => handleRestore(f.id, 'FILE')}>
-                      <ArchiveRestore size={13} /> Khôi phục
-                    </button>
-                    <button type="button" className="btn text-xs py-1 px-2 text-rose-700" onClick={() => handlePurgePermanent(f.id)}>
-                      Xóa vĩnh viễn
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
           {paginationControls}

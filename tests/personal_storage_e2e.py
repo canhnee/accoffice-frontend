@@ -204,6 +204,55 @@ def run():
             _, drafts_3 = api_call("/me/files?sourceModule=DOC_DRAFT", binh_tok)
             assert drafts_3["data"]["totalElements"] == 2
 
+            # 7b. Slow save-draft (200 and 409) after switching template must not leak draftId/notice/error
+            page_binh.evaluate("""() => {
+                const orig = window.fetch.bind(window);
+                window.__delayNextDraftSave = 0;
+                window.fetch = async (...args) => {
+                    const url = typeof args[0] === 'string' ? args[0] : (args[0]?.url || '');
+                    const method = (args[1]?.method || args[0]?.method || 'GET').toUpperCase();
+                    if (url.includes('/api/me/drafts') && method === 'POST' && window.__delayNextDraftSave > 0) {
+                        const ms = window.__delayNextDraftSave;
+                        window.__delayNextDraftSave = 0;
+                        await new Promise(r => setTimeout(r, ms));
+                    }
+                    return orig(...args);
+                };
+            }""")
+
+            page_binh.get_by_role("button", name="Mau test 101").click()
+            page_binh.evaluate("window.__delayNextDraftSave = 600")
+            page_binh.get_by_role("button", name="Lưu nháp").click()
+            page_binh.get_by_role("button", name="Mau test 102").click()
+            page_binh.wait_for_timeout(900)
+            expect(page_binh.get_by_text("Đã lưu bản nháp")).to_have_count(0)
+            _, drafts_4 = api_call("/me/files?sourceModule=DOC_DRAFT", binh_tok)
+            assert drafts_4["data"]["totalElements"] == 3
+            page_binh.get_by_role("button", name="Lưu nháp").click()
+            expect(page_binh.get_by_text("Đã lưu bản nháp")).to_be_visible(timeout=10000)
+            _, drafts_5 = api_call("/me/files?sourceModule=DOC_DRAFT", binh_tok)
+            assert drafts_5["data"]["totalElements"] == 4
+
+            def handle_draft_error(route):
+                if route.request.method == "POST":
+                    route.fulfill(
+                        status=409,
+                        content_type="application/json",
+                        body=json.dumps({"ok": False, "code": "CONFLICT", "message": "Draft conflict simulated"}),
+                    )
+                else:
+                    route.continue_()
+
+            page_binh.route("**/api/me/drafts", handle_draft_error)
+            page_binh.get_by_role("button", name="Mau test 101").click()
+            page_binh.evaluate("window.__delayNextDraftSave = 600")
+            page_binh.get_by_role("button", name="Lưu nháp").click()
+            page_binh.get_by_role("button", name="Mau test 102").click()
+            page_binh.wait_for_timeout(900)
+            expect(page_binh.get_by_text("Draft conflict simulated")).to_have_count(0)
+            expect(page_binh.get_by_role("button", name="Lưu nháp")).to_be_enabled()
+            page_binh.unroute("**/api/me/drafts", handle_draft_error)
+
             # 8. Pagination & folderId=0 vs subfolder regression (LIB-007)
             st_sub, sub_res = api_call("/me/folders", binh_tok, "POST", {"parentId": None, "name": "SubPag"})
             assert st_sub == 200
