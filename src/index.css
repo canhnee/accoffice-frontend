@@ -47,6 +47,72 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .view-enter { animation: none !important; }
+  .view-enter, .pdf-panel-enter, .radial-pulse { animation: none !important; }
   *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}
+
+@keyframes pdf-panel-enter {
+  from { opacity: 0; transform: translateY(8px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes radial-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.75; }
+  50% { transform: scale(1.45); opacity: 0; }
+}
+
+.pdf-panel-enter {
+  animation: pdf-panel-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.radial-pulse {
+  animation: radial-pulse 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.sk-chassis {
+  background: linear-gradient(180deg, #edf1f6 0%, #dfe5ee 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(79, 93, 122, 0.2),
+    0px 0px 0px 1px rgba(0, 0, 0, 0.07),
+    0px 6px 14px -4px rgba(15, 23, 42, 0.09),
+    0px 20px 36px -12px rgba(15, 23, 42, 0.11);
+}
+
+.sk-surface {
+  position: relative;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, #ffffff, #f1f5f9 50%, #dce3ee) padding-box,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.28) 45%, rgba(79, 93, 122, 0.32)) border-box;
+  box-shadow:
+    0 12px 24px rgba(31, 41, 55, 0.14),
+    0 3px 8px rgba(31, 41, 55, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(79, 93, 122, 0.20);
+  transition: box-shadow 180ms ease, transform 180ms ease;
+}
+
+.sk-surface.is-pressed {
+  transform: translateY(1px);
+  background:
+    linear-gradient(180deg, #d6dde8, #eef2f7 54%, #f8fafc) padding-box,
+    linear-gradient(180deg, rgba(72, 84, 112, 0.38), rgba(255, 255, 255, 0.65)) border-box;
+  box-shadow:
+    inset 0 3px 8px rgba(31, 41, 55, 0.22),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.78),
+    0 2px 6px rgba(31, 41, 55, 0.08);
+}
+
+.sk-inset {
+  background: linear-gradient(180deg, #d8dfe9 0%, #e7ecf3 100%);
+  box-shadow:
+    inset 0 3px 8px rgba(31, 41, 55, 0.18),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.sk-label {
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.82),
+    0 -1px 0 rgba(31, 41, 55, 0.10);
 }

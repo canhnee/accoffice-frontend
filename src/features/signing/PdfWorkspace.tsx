@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
 import { useQuery } from '@tanstack/react-query';
 import { renderAsync } from 'docx-preview';
 import {
@@ -29,6 +30,7 @@ import {
   triggerDownload,
   type CompressPreset,
 } from '@/engines/pdf/pdfTools';
+import { RadialPdfWheel } from './RadialPdfWheel';
 
 export type SignTab = 'merge' | 'to-png' | 'from-img' | 'compress' | 'word-pdf' | 'sign';
 
@@ -59,6 +61,11 @@ function nowTime() {
   return new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
+const BEAUTIFUL_SM =
+  'shadow-[0px_2px_3px_-1px_rgba(0,0,0,0.1),0px_1px_0px_0px_rgba(25,28,33,0.02),0px_0px_0px_1px_rgba(25,28,33,0.08)]';
+const BEAUTIFUL_MD =
+  'shadow-[0px_0px_0px_1px_rgba(0,0,0,0.06),0px_1px_1px_-0.5px_rgba(0,0,0,0.06),0px_3px_3px_-1.5px_rgba(0,0,0,0.06),_0px_6px_6px_-3px_rgba(0,0,0,0.06),0px_12px_12px_-6px_rgba(0,0,0,0.06),0px_24px_24px_-12px_rgba(0,0,0,0.06)]';
+
 export default function PdfWorkspace({
   tab,
   onTabChange,
@@ -71,6 +78,19 @@ export default function PdfWorkspace({
   const [pendingSinglePdf, setPendingSinglePdf] = useState<File | null>(null);
   const [dropSeed, setDropSeed] = useState<DropSeed>({ id: 0, files: [] });
   const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!panelRef.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        panelRef.current,
+        { y: 10, autoAlpha: 0 },
+        { y: 0, autoAlpha: 1, duration: 0.28, ease: 'power2.out' }
+      );
+    }, panelRef);
+    return () => ctx.revert();
+  }, [tab]);
 
   function recordHistory(tool: string, filename: string, detail: string, blob: Blob) {
     setHistory(prev => [
@@ -121,115 +141,120 @@ export default function PdfWorkspace({
   }
 
   return (
-    <div className="space-y-5">
-      <div
-        onDragOver={e => {
-          e.preventDefault();
-          setDragOver(true);
-        }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={e => {
-          e.preventDefault();
-          setDragOver(false);
-          handleSmartFiles(e.dataTransfer.files);
-        }}
-        className={
-          'rounded-lg border-2 border-dashed p-4 transition-colors ' +
-          (dragOver
-            ? 'border-[#1E3A5F] bg-[#EDF2F7]'
-            : 'border-slate-300 bg-white hover:border-slate-400')
-        }
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#EDF2F7] text-[#1E3A5F]">
-              <UploadCloud size={20} />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-slate-900">
-                Kéo thả tệp vào đây để tự nhận diện thao tác
-              </p>
-              <p className="text-xs text-slate-500">
-                2+ PDF → Ghép PDF · 1 PDF → Tách PNG / Nén · Ảnh → PDF A4 · Word (.docx) → PDF A4
-              </p>
-            </div>
-          </div>
+    <div className="sk-chassis rounded-2xl p-4 sm:p-6">
+      <div className="grid gap-5 lg:grid-cols-[360px_1fr] lg:items-start">
+        {/* Left: Tactile Skeuomorphic Wheel Housing */}
+        <div className={`flex flex-col items-center gap-3.5 rounded-2xl bg-[#f4f6fa] p-4 ${BEAUTIFUL_MD}`}>
+          <RadialPdfWheel
+            activeTab={tab}
+            dragOver={dragOver}
+            onSelect={next => onTabChange(next)}
+            onDropFiles={files => handleSmartFiles(files)}
+            onDragState={setDragOver}
+          />
 
-          <label className="btn cursor-pointer text-xs">
-            <span>Chọn tệp nhanh</span>
-            <input
-              type="file"
-              className="sr-only"
-              multiple
-              accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.doc,.odt"
-              onChange={e => {
-                handleSmartFiles(e.target.files);
-                e.target.value = '';
-              }}
-            />
-          </label>
-        </div>
-
-        {pendingSinglePdf && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#1E3A5F]/20 bg-[#EDF2F7]/70 px-3 py-2 text-xs">
-            <span className="font-medium text-[#1E3A5F]">
-              Đã nhận <strong>{pendingSinglePdf.name}</strong> ({formatBytes(pendingSinglePdf.size)}) — chọn thao tác:
-            </span>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn primary py-1 text-xs" onClick={() => pickSinglePdfAction('to-png')}>
-                <FileImage size={13} /> Tách sang PNG
-              </button>
-              <button type="button" className="btn primary py-1 text-xs" onClick={() => pickSinglePdfAction('compress')}>
-                <Minimize2 size={13} /> Nén dung lượng
-              </button>
-            </div>
-          </div>
-        )}
-
-        {dropError && <p role="alert" className="error mt-3 text-xs">{dropError}</p>}
-      </div>
-
-      {tab === 'merge' && <MergePdfPanel seed={dropSeed} onDone={recordHistory} />}
-      {tab === 'to-png' && <PdfToPngPanel seed={dropSeed} onDone={recordHistory} />}
-      {tab === 'from-img' && <ImagesToPdfPanel seed={dropSeed} onDone={recordHistory} />}
-      {tab === 'compress' && <CompressPdfPanel seed={dropSeed} onDone={recordHistory} />}
-      {tab === 'word-pdf' && <WordToPdfPanel seed={dropSeed} />}
-      {tab === 'sign' && <RemoteSignPanel />}
-
-      {history.length > 0 && (
-        <section className="panel space-y-3 p-4 sm:p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-              <Clock size={15} className="text-[#1E3A5F]" />
-              Lịch sử xử lý trong phiên ({history.length})
-            </h2>
-            <button type="button" className="text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline" onClick={() => setHistory([])}>
-              Xóa lịch sử
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <label className="sk-surface sk-label inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-700 hover:-translate-y-0.5">
+              <UploadCloud size={14} className="text-[#1E3A5F]" />
+              <span>Chọn tệp nhanh</span>
+              <input
+                type="file"
+                className="sr-only"
+                multiple
+                accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.doc,.odt"
+                onChange={e => {
+                  handleSmartFiles(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => onTabChange('sign')}
+              className={
+                'sk-surface sk-label inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold ' +
+                (tab === 'sign' ? 'is-pressed text-[#1E3A5F]' : 'text-slate-700 hover:-translate-y-0.5')
+              }
+            >
+              <PenTool size={13} />
+              Ký số từ xa
             </button>
           </div>
-          <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-slate-50/70">
-            {history.map(item => (
-              <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded bg-[#EDF2F7] px-1.5 py-0.5 font-semibold text-[#1E3A5F]">{item.tool}</span>
-                    <span className="font-semibold text-slate-900">{item.filename}</span>
-                    <span className="text-slate-500">· {item.time}</span>
-                  </div>
-                  <p className="text-slate-600">{item.detail} ({formatBytes(item.size)})</p>
-                </div>
+
+          {pendingSinglePdf && (
+            <div className={`w-full space-y-2 rounded-xl bg-white p-3 text-xs ${BEAUTIFUL_SM}`}>
+              <p className="font-medium text-[#1E3A5F]">
+                Đã nhận <strong>{pendingSinglePdf.name}</strong> ({formatBytes(pendingSinglePdf.size)})
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="btn primary py-1.5 text-xs" onClick={() => pickSinglePdfAction('to-png')}>
+                  <FileImage size={13} /> Tách sang PNG
+                </button>
+                <button type="button" className="btn primary py-1.5 text-xs" onClick={() => pickSinglePdfAction('compress')}>
+                  <Minimize2 size={13} /> Nén dung lượng
+                </button>
+              </div>
+            </div>
+          )}
+
+          {dropError && <p role="alert" className="error w-full text-xs">{dropError}</p>}
+        </div>
+
+        {/* Right: Active Tool Panel + Session History */}
+        <div className="space-y-4">
+          <div ref={panelRef} className={`rounded-2xl bg-white p-5 sm:p-6 ${BEAUTIFUL_MD}`}>
+            {tab === 'merge' && <MergePdfPanel seed={dropSeed} onDone={recordHistory} />}
+            {tab === 'to-png' && <PdfToPngPanel seed={dropSeed} onDone={recordHistory} />}
+            {tab === 'from-img' && <ImagesToPdfPanel seed={dropSeed} onDone={recordHistory} />}
+            {tab === 'compress' && <CompressPdfPanel seed={dropSeed} onDone={recordHistory} />}
+            {tab === 'word-pdf' && <WordToPdfPanel seed={dropSeed} />}
+            {tab === 'sign' && <RemoteSignPanel />}
+          </div>
+
+          {history.length > 0 && (
+            <section className={`rounded-2xl bg-white p-4 sm:p-5 ${BEAUTIFUL_MD}`}>
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-700">
+                  <Clock size={14} className="text-[#1E3A5F]" />
+                  Lịch sử xử lý trong phiên ({history.length})
+                </h2>
                 <button
                   type="button"
-                  className="btn py-1 text-xs"
-                  onClick={() => triggerDownload(item.blob, item.filename)}
+                  className="text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline"
+                  onClick={() => setHistory([])}
                 >
-                  <Download size={13} /> Tải lại
+                  Xóa lịch sử
                 </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+              </div>
+              <ul className={`divide-y divide-slate-200 rounded-xl bg-slate-50/70 ${BEAUTIFUL_SM}`}>
+                {history.map(item => (
+                  <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded bg-[#EDF2F7] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#1E3A5F]">
+                          {item.tool}
+                        </span>
+                        <span className="font-semibold text-slate-900">{item.filename}</span>
+                        <span className="font-mono text-[11px] text-slate-500">· {item.time}</span>
+                      </div>
+                      <p className="text-slate-600">
+                        {item.detail} ({formatBytes(item.size)})
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="sk-surface sk-label rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-700"
+                      onClick={() => triggerDownload(item.blob, item.filename)}
+                    >
+                      <span className="inline-flex items-center gap-1"><Download size={12} /> Tải lại</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -282,35 +307,38 @@ function MergePdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
   }
 
   return (
-    <section className="panel space-y-5 p-5 sm:p-6">
-      <div className="space-y-1">
-        <h2 className="text-base font-semibold text-slate-900">Ghép nhiều tệp PDF (xử lý tại trình duyệt)</h2>
-        <p className="text-sm text-slate-600">Chọn 2 hoặc nhiều tệp PDF, sắp xếp thứ tự trang rồi ghép thành một tệp tải về. Tệp không gửi lên máy chủ.</p>
-      </div>
+    <div className="space-y-4">
+      <h2 className="text-base font-bold text-slate-900">Ghép nhiều tệp PDF</h2>
 
       <label className="field max-w-md">
         <span>Thêm tệp PDF</span>
-        <input type="file" accept=".pdf,application/pdf" multiple onChange={e => { addFiles(e.target.files); e.target.value = ''; }} />
+        <input
+          type="file"
+          accept=".pdf,application/pdf"
+          multiple
+          className="file:mr-3 file:rounded file:border-0 file:bg-[#EDF2F7] file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#1E3A5F] hover:file:bg-slate-200"
+          onChange={e => { addFiles(e.target.files); e.target.value = ''; }}
+        />
       </label>
 
       {files.length > 0 && (
         <ul className="space-y-2">
           {files.map((f, idx) => (
-            <li key={`${f.name}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+            <li key={`${f.name}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
               <div className="min-w-0 flex-1">
-                <span className="mr-2 font-mono text-xs text-slate-500">#{idx + 1}</span>
-                <span className="font-medium text-slate-900">{f.name}</span>
-                <span className="ml-2 text-xs text-slate-500">({formatBytes(f.size)})</span>
+                <span className="mr-2 font-mono text-[#1E3A5F]">#{idx + 1}</span>
+                <span className="font-semibold text-slate-900">{f.name}</span>
+                <span className="ml-2 font-mono text-slate-500">({formatBytes(f.size)})</span>
               </div>
               <div className="flex items-center gap-1">
                 <button type="button" className="btn p-1.5" aria-label="Đưa lên" disabled={idx === 0} onClick={() => setFiles(p => moveItem(p, idx, idx - 1))}>
-                  <ArrowUp size={14} />
+                  <ArrowUp size={13} />
                 </button>
                 <button type="button" className="btn p-1.5" aria-label="Đưa xuống" disabled={idx === files.length - 1} onClick={() => setFiles(p => moveItem(p, idx, idx + 1))}>
-                  <ArrowDown size={14} />
+                  <ArrowDown size={13} />
                 </button>
                 <button type="button" className="btn p-1.5" aria-label="Xóa tệp" onClick={() => setFiles(p => p.filter((_, i) => i !== idx))}>
-                  <Trash2 size={14} />
+                  <Trash2 size={13} />
                 </button>
               </div>
             </li>
@@ -318,7 +346,7 @@ function MergePdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
         </ul>
       )}
 
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <p role="alert" className="error text-xs">{error}</p>}
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className="btn primary" disabled={files.length < 2 || busy} onClick={() => void handleMerge()}>
@@ -334,12 +362,12 @@ function MergePdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
       </div>
 
       {result && (
-        <div className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
+        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
           <CheckCircle2 size={15} />
-          <span>Đã ghép xong {result.pageCount} trang ({formatBytes(result.blob.size)}). Bấm nút Tải về hoặc lấy lại từ Lịch sử phiên bên dưới.</span>
+          <span>Đã ghép xong {result.pageCount} trang ({formatBytes(result.blob.size)}).</span>
         </div>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -403,18 +431,16 @@ function PdfToPngPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
   const pct = progress?.total ? Math.round((progress.done / progress.total) * 100) : 0;
 
   return (
-    <section className="panel space-y-5 p-5 sm:p-6">
-      <div className="space-y-1">
-        <h2 className="text-base font-semibold text-slate-900">Chuyển PDF sang ảnh PNG</h2>
-        <p className="text-sm text-slate-600">Chuyển từng trang PDF thành ảnh PNG sắc nét ngay tại trình duyệt. Hỗ trợ tải lẻ từng trang hoặc đóng gói ZIP.</p>
-      </div>
+    <div className="space-y-4">
+      <h2 className="text-base font-bold text-slate-900">Chuyển PDF sang ảnh PNG</h2>
 
-      <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <label className="field">
           <span>Chọn tệp PDF {file ? `(${file.name})` : ''}</span>
           <input
             type="file"
             accept=".pdf,application/pdf"
+            className="file:mr-3 file:rounded file:border-0 file:bg-[#EDF2F7] file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#1E3A5F] hover:file:bg-slate-200"
             onChange={e => {
               setError('');
               setFile(e.target.files?.[0] ?? null);
@@ -436,7 +462,7 @@ function PdfToPngPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
         <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
           <div className="flex justify-between font-medium text-slate-700">
             <span>Đang xuất ảnh PNG…</span>
-            <span className="tabular-nums">{progress.done}/{progress.total} trang ({pct}%)</span>
+            <span className="font-mono tabular-nums">{progress.done}/{progress.total} trang ({pct}%)</span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-slate-200">
             <div className="h-full bg-[#1E3A5F] transition-all" style={{ width: `${pct}%` }} />
@@ -444,7 +470,7 @@ function PdfToPngPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
         </div>
       )}
 
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <p role="alert" className="error text-xs">{error}</p>}
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className="btn primary" disabled={!file || busy} onClick={() => void handleConvert()}>
@@ -460,25 +486,25 @@ function PdfToPngPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
       </div>
 
       {pages.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {pages.map(p => (
-            <div key={p.page} className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
-              <img src={p.url} alt={`Trang ${p.page}`} className="max-h-56 w-full rounded border border-slate-200 bg-white object-contain" />
+            <div key={p.page} className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+              <img src={p.url} alt={`Trang ${p.page}`} className="max-h-48 w-full rounded border border-slate-200 bg-white object-contain" />
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-slate-700">Trang {p.page} ({p.width}×{p.height})</span>
+                <span className="font-mono text-slate-700">T{p.page} · {p.width}×{p.height}</span>
                 <button
                   type="button"
-                  className="btn py-1 text-xs"
+                  className="btn px-2 py-1 text-xs"
                   onClick={() => triggerDownload(p.blob, `${(file?.name.replace(/\.pdf$/i, '') || 'trang')}-trang-${p.page}.png`)}
                 >
-                  <Download size={13} /> Tải PNG
+                  <Download size={12} /> PNG
                 </button>
               </div>
             </div>
           ))}
         </div>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -528,16 +554,19 @@ function ImagesToPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
   }
 
   return (
-    <section className="panel space-y-5 p-5 sm:p-6">
-      <div className="space-y-1">
-        <h2 className="text-base font-semibold text-slate-900">Chuyển nhiều ảnh thành 1 PDF chuẩn A4</h2>
-        <p className="text-sm text-slate-600">Hỗ trợ PNG, JPG, JPEG, WebP. Ảnh được tự động căn vừa khổ A4 không cắt xén nội dung.</p>
-      </div>
+    <div className="space-y-4">
+      <h2 className="text-base font-bold text-slate-900">Chuyển nhiều ảnh thành 1 PDF A4</h2>
 
-      <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <label className="field">
           <span>Thêm tệp ảnh</span>
-          <input type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={e => { addImages(e.target.files); e.target.value = ''; }} />
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            multiple
+            className="file:mr-3 file:rounded file:border-0 file:bg-[#EDF2F7] file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#1E3A5F] hover:file:bg-slate-200"
+            onChange={e => { addImages(e.target.files); e.target.value = ''; }}
+          />
         </label>
         <label className="field">
           <span>Hướng giấy A4</span>
@@ -552,21 +581,21 @@ function ImagesToPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
       {files.length > 0 && (
         <ul className="space-y-2">
           {files.map((f, idx) => (
-            <li key={`${f.name}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+            <li key={`${f.name}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
               <div className="min-w-0 flex-1">
-                <span className="mr-2 font-mono text-xs text-slate-500">#{idx + 1}</span>
-                <span className="font-medium text-slate-900">{f.name}</span>
-                <span className="ml-2 text-xs text-slate-500">({formatBytes(f.size)})</span>
+                <span className="mr-2 font-mono text-emerald-700">#{idx + 1}</span>
+                <span className="font-semibold text-slate-900">{f.name}</span>
+                <span className="ml-2 font-mono text-slate-500">({formatBytes(f.size)})</span>
               </div>
               <div className="flex items-center gap-1">
                 <button type="button" className="btn p-1.5" aria-label="Đưa lên" disabled={idx === 0} onClick={() => setFiles(p => moveItem(p, idx, idx - 1))}>
-                  <ArrowUp size={14} />
+                  <ArrowUp size={13} />
                 </button>
                 <button type="button" className="btn p-1.5" aria-label="Đưa xuống" disabled={idx === files.length - 1} onClick={() => setFiles(p => moveItem(p, idx, idx + 1))}>
-                  <ArrowDown size={14} />
+                  <ArrowDown size={13} />
                 </button>
                 <button type="button" className="btn p-1.5" aria-label="Xóa ảnh" onClick={() => setFiles(p => p.filter((_, i) => i !== idx))}>
-                  <Trash2 size={14} />
+                  <Trash2 size={13} />
                 </button>
               </div>
             </li>
@@ -574,7 +603,7 @@ function ImagesToPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
         </ul>
       )}
 
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <p role="alert" className="error text-xs">{error}</p>}
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className="btn primary" disabled={!files.length || busy} onClick={() => void handleBuild()}>
@@ -588,7 +617,7 @@ function ImagesToPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
           </button>
         )}
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -639,25 +668,21 @@ function CompressPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
   const pctProgress = progress?.total ? Math.round((progress.done / progress.total) * 100) : 0;
 
   return (
-    <section className="panel space-y-5 p-5 sm:p-6">
-      <div className="space-y-1">
-        <h2 className="text-base font-semibold text-slate-900">Nén giảm dung lượng PDF</h2>
-        <p className="text-sm text-slate-600">
-          Dựng lại từng trang ở mức nén phù hợp để giảm dung lượng khi gửi qua email/cổng thuế.
-        </p>
-      </div>
+    <div className="space-y-4">
+      <h2 className="text-base font-bold text-slate-900">Nén giảm dung lượng PDF</h2>
 
-      <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+      <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
         <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-        <span>Lưu ý: Phương pháp nén bằng dựng lại trang sẽ làm phẳng lớp chọn chữ và mất chữ ký số điện tử sẵn có trên tệp gốc (nếu có).</span>
+        <span>Phương pháp nén bằng dựng lại trang sẽ làm phẳng lớp chọn chữ và mất chữ ký số điện tử sẵn có trên tệp gốc.</span>
       </div>
 
-      <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <label className="field">
           <span>Chọn tệp PDF {file ? `(${file.name})` : ''}</span>
           <input
             type="file"
             accept=".pdf,application/pdf"
+            className="file:mr-3 file:rounded file:border-0 file:bg-[#EDF2F7] file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#1E3A5F] hover:file:bg-slate-200"
             onChange={e => {
               setError('');
               setResult(null);
@@ -679,7 +704,7 @@ function CompressPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
         <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
           <div className="flex justify-between font-medium text-slate-700">
             <span>Đang nén trang PDF…</span>
-            <span className="tabular-nums">{progress.done}/{progress.total} trang ({pctProgress}%)</span>
+            <span className="font-mono tabular-nums">{progress.done}/{progress.total} trang ({pctProgress}%)</span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-slate-200">
             <div className="h-full bg-[#1E3A5F] transition-all" style={{ width: `${pctProgress}%` }} />
@@ -687,7 +712,7 @@ function CompressPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
         </div>
       )}
 
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <p role="alert" className="error text-xs">{error}</p>}
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className="btn primary" disabled={!file || busy} onClick={() => void handleCompress()}>
@@ -697,10 +722,10 @@ function CompressPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
       </div>
 
       {result && file && (
-        <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
-          <div className="flex flex-wrap gap-6 tabular-nums">
-            <div><span className="text-slate-500">Dung lượng gốc:</span> <strong>{formatBytes(result.originalSize)}</strong></div>
-            <div><span className="text-slate-500">Sau nén ({result.pageCount} trang):</span> <strong>{formatBytes(result.compressedSize)}</strong></div>
+        <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs">
+          <div className="flex flex-wrap gap-6 font-mono tabular-nums">
+            <div><span className="text-slate-500">Gốc:</span> <strong className="text-slate-900">{formatBytes(result.originalSize)}</strong></div>
+            <div><span className="text-slate-500">Sau nén ({result.pageCount} trang):</span> <strong className="text-slate-900">{formatBytes(result.compressedSize)}</strong></div>
             <div>
               <span className="text-slate-500">Chênh lệch:</span>{' '}
               <strong className={savedPercent > 0 ? 'text-emerald-700' : 'text-amber-700'}>
@@ -710,7 +735,7 @@ function CompressPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
           </div>
 
           {result.compressedSize >= result.originalSize ? (
-            <p className="text-xs font-medium text-amber-800">
+            <p className="font-medium text-amber-800">
               Tệp gốc đã được tối ưu sẵn nên bản nén không nhỏ hơn. Bạn nên giữ nguyên tệp gốc thay vì tải bản nén.
             </p>
           ) : (
@@ -725,7 +750,7 @@ function CompressPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
           )}
         </div>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -764,18 +789,18 @@ function WordToPdfPanel({ seed }: { seed: DropSeed }) {
   }
 
   return (
-    <section className="panel space-y-5 p-5 sm:p-6">
-      <div className="space-y-1">
-        <h2 className="text-base font-semibold text-slate-900">Chuyển Word (.docx) sang PDF khổ A4</h2>
-        <p className="text-sm text-slate-600">
-          Dựng bố cục chuẩn A4 giữ nguyên font tiếng Việt và bảng biểu, sau đó chọn <strong>In / Lưu PDF A4</strong> để lưu thành tệp PDF.
-        </p>
-      </div>
+    <div className="space-y-4">
+      <h2 className="text-base font-bold text-slate-900">Chuyển Word (.docx) sang PDF khổ A4</h2>
 
       <div className="flex flex-wrap items-end gap-3">
-        <label className="field max-w-md flex-1">
+        <label className="field min-w-[220px] flex-1">
           <span>Chọn tệp Word (.docx) {file ? `(${file.name})` : ''}</span>
-          <input type="file" accept=".docx,.doc,.odt" onChange={e => handleSelect(e.target.files?.[0] ?? null)} />
+          <input
+            type="file"
+            accept=".docx,.doc,.odt"
+            className="file:mr-3 file:rounded file:border-0 file:bg-[#EDF2F7] file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#1E3A5F] hover:file:bg-slate-200"
+            onChange={e => handleSelect(e.target.files?.[0] ?? null)}
+          />
         </label>
         {file && !status && !error && (
           <button type="button" className="btn primary" onClick={() => frameRef.current?.contentWindow?.print()}>
@@ -785,15 +810,15 @@ function WordToPdfPanel({ seed }: { seed: DropSeed }) {
         )}
       </div>
 
-      {error && <p role="alert" className="error">{error}</p>}
-      {status && <p role="status" className="text-sm text-slate-600">{status}</p>}
+      {error && <p role="alert" className="error text-xs">{error}</p>}
+      {status && <p role="status" className="text-xs text-slate-600">{status}</p>}
 
       {file && (
         <iframe
           key={file.name + '-' + file.size + '-' + file.lastModified}
           ref={frameRef}
           title="Xem trước Word để lưu PDF"
-          className="h-[68vh] w-full rounded-lg border border-slate-200"
+          className="h-[58vh] w-full rounded-lg border border-slate-200 bg-white"
           sandbox="allow-same-origin allow-modals"
           srcDoc={wordPrintPage}
           onLoad={async e => {
@@ -814,7 +839,7 @@ function WordToPdfPanel({ seed }: { seed: DropSeed }) {
           }}
         />
       )}
-    </section>
+    </div>
   );
 }
 
@@ -825,26 +850,26 @@ function RemoteSignPanel() {
   });
 
   return (
-    <section className="panel space-y-4 p-5 sm:p-6">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">Ký số USB Token &amp; Liên kết ký từ xa</h2>
-          <p className="text-sm text-slate-600">Chức năng SIGN-001 và SIGN-002 chờ chốt nhà cung cấp chữ ký số trước khi tích hợp.</p>
+          <h2 className="text-base font-bold text-slate-900">Ký số USB Token &amp; Liên kết ký từ xa</h2>
+          <p className="text-xs text-slate-600">Chức năng SIGN-001 và SIGN-002 chờ chốt nhà cung cấp chữ ký số trước khi tích hợp.</p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded bg-[#EDF2F7] px-2.5 py-1 text-xs font-semibold text-[#1E3A5F]">
-          <PenTool size={13} />
-          Backend: {health.isPending ? 'Đang kiểm tra…' : health.isError ? 'Lỗi kết nối' : (health.data?.status ?? 'READY')}
+        <span className="inline-flex items-center gap-1.5 rounded bg-[#EDF2F7] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#1E3A5F]">
+          <PenTool size={12} />
+          Backend: {health.isPending ? 'CHECKING…' : health.isError ? 'OFFLINE' : (health.data?.status ?? 'READY')}
         </span>
       </div>
 
-      <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+      <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-900">
         <p className="font-semibold">Các thông tin cần chốt trước khi tích hợp ký số thật:</p>
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>Nhà cung cấp chữ ký số (VNPT-CA, Viettel-CA, BKAV, MISA...) và phương thức ký (USB Token qua plugin cục bộ hay Remote Signing API).</li>
-          <li>Cơ chế xác thực người ký khi mở liên kết ký từ xa (`signing_links`) và thời hạn hiệu lực link (TTL).</li>
+          <li>Cơ chế xác thực người ký khi mở liên kết ký từ xa (<code className="font-mono">signing_links</code>) và thời hạn hiệu lực link (TTL).</li>
           <li>Định dạng trả về bản PDF đã ký và lưu trữ lại trên MinIO.</li>
         </ul>
       </div>
-    </section>
+    </div>
   );
 }
