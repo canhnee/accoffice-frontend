@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Lock, LogIn, User } from 'lucide-react';
 import { Navigate } from 'react-router-dom';
-import { post, tokenKey } from '@/shared/api/httpClient';
+import { getAccessToken, post, setSessionTokens } from '@/shared/api/httpClient';
 import { Brand } from '@/app/layouts/Brand';
 
 function parseLockoutSeconds(msg: string): number {
@@ -38,7 +38,7 @@ export function LoginPage() {
     return () => window.clearInterval(timer);
   }, [lockSeconds > 0]);
 
-  if (sessionStorage.getItem(tokenKey)) return <Navigate to="/" replace />;
+  if (getAccessToken()) return <Navigate to="/" replace />;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -51,11 +51,11 @@ export function LoginPage() {
     setError('');
     setLockSeconds(0);
     try {
-      const result = await post<{ accessToken: string }>('/auth/login', {
+      const result = await post<{ accessToken: string; refreshToken?: string }>('/auth/login', {
         username: loginUsername, password: loginPassword,
       });
       sessionStorage.removeItem('loginMessage');
-      sessionStorage.setItem(tokenKey, result.accessToken);
+      setSessionTokens(result.accessToken, result.refreshToken);
       window.location.replace('/');
     } catch (err) {
       setBusy(false);

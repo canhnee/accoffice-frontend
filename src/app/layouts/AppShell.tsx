@@ -1,8 +1,8 @@
 import { Activity, useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useRoutes, type RouteObject } from 'react-router-dom';
 import { LayoutGrid, LogOut, Menu, Shield, X } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
-import { apiFetch, endSession, post, tokenKey, type Profile } from '@/shared/api/httpClient';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiFetch, endSession, getAccessToken, getRefreshToken, post, type Profile } from '@/shared/api/httpClient';
 import { Brand } from './Brand';
 import { CommandPalette } from './CommandPalette';
 import { DESKS, account, getPaths, home, savePaths, toolsFor, workbenchFor } from './navigation';
@@ -21,17 +21,19 @@ export function AppShell({ pages }: { pages: RouteObject[] }) {
   const pathname = rawPath.replace(/\/+$/, '').toLowerCase() || '/';
   const href = pathname + search + hash;
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [menu, setMenu] = useState(false);
   const [error, setError] = useState('');
   const [tabs, setTabs] = useState<TabEntry[]>([overview]);
-  const token = sessionStorage.getItem(tokenKey);
+  const [lastUserId, setLastUserId] = useState<number | null>(null);
+  const token = getAccessToken() || getRefreshToken();
 
   const { data: user, isError, refetch } = useQuery({
     queryKey: ['me'],
     queryFn: () => apiFetch<Profile>('/auth/me'),
     enabled: !!token,
     retry: false,
-    staleTime: 0,
+    staleTime: 60_000,
     refetchOnWindowFocus: true,
     refetchInterval: 60_000,
   });
@@ -41,6 +43,17 @@ export function AppShell({ pages }: { pages: RouteObject[] }) {
   const activeView = user && tool
     ? workbenchFor(user).find(t => t.path === pathname + '?tool=' + tool)?.path ?? pathname
     : pathname;
+
+  useEffect(() => {
+    if (!user) return;
+    if (lastUserId !== null && lastUserId !== user.id) {
+      queryClient.removeQueries({ predicate: q => q.queryKey[0] !== 'me' });
+      setTabs([overview]);
+    }
+    if (lastUserId !== user.id) {
+      setLastUserId(user.id);
+    }
+  }, [user, lastUserId, queryClient]);
 
   useEffect(() => {
     setMenu(false);
@@ -76,7 +89,12 @@ export function AppShell({ pages }: { pages: RouteObject[] }) {
   views.add(activeView);
 
   async function logout() {
-    try { await post('/auth/logout'); endSession(); }
+    try {
+      await post('/auth/logout');
+      queryClient.clear();
+      setTabs([overview]);
+      endSession();
+    }
     catch { setError('Đăng xuất thất bại. Vui lòng thử lại.'); }
   }
 
