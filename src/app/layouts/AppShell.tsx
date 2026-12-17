@@ -2,7 +2,19 @@ import { Activity, useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useRoutes, type RouteObject } from 'react-router-dom';
 import { LayoutGrid, LogOut, Menu, Shield, X } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiFetch, endSession, getAccessToken, getRefreshToken, post, type Profile } from '@/shared/api/httpClient';
+import {
+  apiFetch,
+  broadcastLogout,
+  clearSessionTokens,
+  endSession,
+  getAccessToken,
+  getCurrentSessionId,
+  getRefreshToken,
+  post,
+  shouldReactToLogoutBroadcast,
+  subscribeSessionEvents,
+  type Profile,
+} from '@/shared/api/httpClient';
 import { Brand } from './Brand';
 import { CommandPalette } from './CommandPalette';
 import { DESKS, account, getPaths, home, savePaths, toolsFor, workbenchFor } from './navigation';
@@ -43,6 +55,17 @@ export function AppShell({ pages }: { pages: RouteObject[] }) {
   const activeView = user && tool
     ? workbenchFor(user).find(t => t.path === pathname + '?tool=' + tool)?.path ?? pathname
     : pathname;
+
+  useEffect(() => {
+    return subscribeSessionEvents(evt => {
+      if (shouldReactToLogoutBroadcast(evt, getCurrentSessionId(), user?.id)) {
+        clearSessionTokens();
+        queryClient.clear();
+        setTabs([overview]);
+        window.location.replace('/login');
+      }
+    });
+  }, [queryClient, user?.id]);
 
   useEffect(() => {
     if (!user) return;
@@ -89,8 +112,11 @@ export function AppShell({ pages }: { pages: RouteObject[] }) {
   views.add(activeView);
 
   async function logout() {
+    const sid = getCurrentSessionId();
+    const uid = user?.id;
     try {
       await post('/auth/logout');
+      broadcastLogout({ sessionId: sid, userId: uid, all: false });
       queryClient.clear();
       setTabs([overview]);
       endSession();

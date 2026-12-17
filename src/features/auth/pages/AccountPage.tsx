@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { Eye, EyeOff, KeyRound, LogOut } from 'lucide-react';
-import { endSession, post, type Profile } from '@/shared/api/httpClient';
+import { broadcastLogout, endSession, getCurrentSessionId, post, type Profile } from '@/shared/api/httpClient';
 
 export function AccountPage() {
   const user = useOutletContext<Profile>();
@@ -21,7 +21,9 @@ export function AccountPage() {
   async function finish(path: string, body?: unknown) {
     setBusy(true);
     try {
+      const sid = getCurrentSessionId();
       await post(path, body);
+      broadcastLogout({ sessionId: sid, userId: user.id, all: true });
       endSession(body ? 'Đã đổi mật khẩu. Vui lòng đăng nhập lại.' : 'Đã đăng xuất mọi thiết bị.');
     } catch (err) {
       setBusy(false);

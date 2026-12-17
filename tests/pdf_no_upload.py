@@ -17,7 +17,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(channel='msedge')
     page = browser.new_page(viewport={'width': 1366, 'height': 900})
     page.set_default_timeout(10000)
-    page.add_init_script("localStorage.setItem('accoffice_token', 'fixture')")
+    page.add_init_script("try { sessionStorage.setItem('accoffice_token', 'fixture'); } catch {}")
 
     history_posts = []
 

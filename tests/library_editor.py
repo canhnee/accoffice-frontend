@@ -69,7 +69,7 @@ def check(page):
         route.fulfill(json={'ok': True, 'data': data})
 
     page.route(ORIGIN + '/api/**', fixture)
-    page.add_init_script("localStorage.setItem('accoffice_token', 'fixture')")
+    page.add_init_script("try { sessionStorage.setItem('accoffice_token', 'fixture'); } catch {}")
     page.goto(ORIGIN + '/library?tool=upload')
 
     def button(name):

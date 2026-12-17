@@ -55,7 +55,7 @@ export function LoginPage() {
         username: loginUsername, password: loginPassword,
       });
       sessionStorage.removeItem('loginMessage');
-      setSessionTokens(result.accessToken, result.refreshToken);
+      setSessionTokens(result.accessToken, result.refreshToken, true);
       window.location.replace('/');
     } catch (err) {
       setBusy(false);

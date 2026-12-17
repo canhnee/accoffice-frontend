@@ -29,7 +29,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(channel='msedge')
     page = browser.new_page()
     page.set_default_timeout(8000)
-    page.add_init_script("try { localStorage.setItem('accoffice_token', 'fixture'); } catch {}")
+    page.add_init_script("try { sessionStorage.setItem('accoffice_token', 'fixture'); } catch {}")
     network_posts = []
 
     def handle_api(route):
