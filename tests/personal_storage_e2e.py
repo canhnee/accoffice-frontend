@@ -149,7 +149,92 @@ def run():
             st_revoked, _ = api_call("/auth/me", an_tok)
             assert st_revoked == 401
             _, binh_files_after = api_call("/me/files", binh_tok)
-            assert any(f["folderPath"].startswith("Được bàn giao") for f in binh_files_after["data"]["items"])
+            transferred = [f for f in binh_files_after["data"]["items"] if f["folderPath"].startswith("Được bàn giao")]
+            assert len(transferred) >= 1
+            transferred_id = transferred[0]["id"]
+
+            # 6b. Handover re-login isolation (LIB-013): An logs in again and cannot see or read transferred file
+            an_tok_2 = login_ui(page_an, an_user, user_pass)
+            _, an_files_after = api_call("/me/files", an_tok_2)
+            assert all(f["id"] != transferred_id for f in an_files_after["data"]["items"])
+            st_an_read, _ = api_call(f"/me/files/{transferred_id}/content", an_tok_2)
+            assert st_an_read == 404
+
+            # 7. Draft switching regression (LIB-011): saving template 1 -> switching to template 2 creates a NEW draft
+            phieu_bytes = urllib.request.urlopen(ORIGIN + "/phieu.docx", timeout=10).read()
+            mock_templates = [
+                {"id": 9101, "name": "Mau test 101", "category": "FORM", "provider": "Test", "fields": []},
+                {"id": 9102, "name": "Mau test 102", "category": "FORM", "provider": "Test", "fields": []},
+            ]
+
+            def handle_templates_route(route):
+                url = route.request.url
+                if url.endswith("/api/templates"):
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "data": mock_templates}))
+                elif "/api/templates/" in url and url.endswith("/original"):
+                    route.fulfill(status=200, content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document", body=phieu_bytes)
+                else:
+                    route.continue_()
+
+            page_binh.route("**/api/templates**", handle_templates_route)
+            page_binh.goto(ORIGIN + "/documents")
+            page_binh.get_by_role("button", name="Mau test 101").click()
+            page_binh.get_by_role("button", name="Lưu nháp").click()
+            expect(page_binh.get_by_text("Đã lưu bản nháp")).to_be_visible(timeout=10000)
+
+            _, drafts_1 = api_call("/me/files?sourceModule=DOC_DRAFT", binh_tok)
+            assert drafts_1["data"]["totalElements"] == 1
+            draft_1_id = drafts_1["data"]["items"][0]["id"]
+
+            page_binh.get_by_role("button", name="Mau test 102").click()
+            expect(page_binh.get_by_text("Đã lưu bản nháp")).to_have_count(0)
+            page_binh.get_by_role("button", name="Lưu nháp").click()
+            expect(page_binh.get_by_text("Đã lưu bản nháp")).to_be_visible(timeout=10000)
+
+            _, drafts_2 = api_call("/me/files?sourceModule=DOC_DRAFT", binh_tok)
+            assert drafts_2["data"]["totalElements"] == 2
+            draft_ids_2 = {d["id"] for d in drafts_2["data"]["items"]}
+            assert draft_1_id in draft_ids_2 and len(draft_ids_2) == 2
+
+            # Editing draft 1 via ?draftId= updates draft 1 without creating a 3rd draft
+            page_binh.goto(ORIGIN + f"/documents?draftId={draft_1_id}")
+            expect(page_binh.get_by_text(f"Đã mở bản nháp #{draft_1_id}")).to_be_visible(timeout=10000)
+            page_binh.get_by_role("button", name="Lưu nháp").click()
+            expect(page_binh.get_by_text("Đã lưu bản nháp")).to_be_visible(timeout=10000)
+            _, drafts_3 = api_call("/me/files?sourceModule=DOC_DRAFT", binh_tok)
+            assert drafts_3["data"]["totalElements"] == 2
+
+            # 8. Pagination & folderId=0 vs subfolder regression (LIB-007)
+            st_sub, sub_res = api_call("/me/folders", binh_tok, "POST", {"parentId": None, "name": "SubPag"})
+            assert st_sub == 200
+            sub_id = sub_res["data"]["id"]
+
+            for idx in range(21):
+                st_d, _ = api_call("/me/drafts", binh_tok, "POST", {
+                    "templateId": 9101,
+                    "title": f"SubDraft-{idx:02d}",
+                    "folderId": sub_id,
+                    "payload": {"templateId": 9101, "values": {"idx": idx}},
+                })
+                assert st_d == 200
+
+            _, root_only = api_call("/me/files?folderId=0&size=50", binh_tok)
+            assert all(f["folderId"] is None for f in root_only["data"]["items"])
+            assert not any(f["name"].startswith("SubDraft-") for f in root_only["data"]["items"])
+
+            page_binh.goto(ORIGIN + "/library?tool=personal")
+            expect(page_binh.get_by_text("hop-dong-an.txt").first).to_be_visible()
+            expect(page_binh.get_by_text("SubDraft-00")).to_have_count(0)
+
+            page_binh.get_by_role("button", name="SubPag").click()
+            expect(page_binh.get_by_text("Trang 1 / 2")).to_be_visible(timeout=10000)
+            page_binh.get_by_role("button", name="Sau", exact=True).click()
+            expect(page_binh.get_by_text("Trang 2 / 2")).to_be_visible(timeout=10000)
+            page_binh.get_by_role("button", name="Trước", exact=True).click()
+            expect(page_binh.get_by_text("Trang 1 / 2")).to_be_visible(timeout=10000)
+
+            page_binh.get_by_role("button", name="Bản nháp").click()
+            expect(page_binh.get_by_text("Trang 1 / 2")).to_be_visible(timeout=10000)
 
             browser.close()
             print("Personal storage E2E (PostgreSQL + real MinIO) PASSED")

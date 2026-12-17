@@ -351,6 +351,7 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
   const [draftNotice, setDraftNotice] = useState('');
   const [draftWarning, setDraftWarning] = useState('');
   const loadedDraftParam = useRef<string | null>(null);
+  const draftLoadSeq = useRef(0);
 
   const templates = templatesQuery.data ?? [];
   const providers = useMemo(() => {
@@ -385,6 +386,7 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
     loadedDraftParam.current = dp;
     const id = Number(dp);
     if (!Number.isFinite(id)) return;
+    const reqSeq = ++draftLoadSeq.current;
     loadDocDraft<{
       templateId?: number;
       templateName?: string;
@@ -394,6 +396,7 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
       rows?: Line[];
     }>(id)
       .then(async (data) => {
+        if (draftLoadSeq.current !== reqSeq) return;
         setDraftId(id);
         if (data.values) setValues(data.values);
         if (Array.isArray(data.rows) && data.rows.length > 0) setRows(data.rows);
@@ -404,6 +407,7 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
           setSelectedId(tpl.id);
           if (!bufferCache[tpl.id]) {
             const buf = await fetchBinary(`/templates/${tpl.id}/original`);
+            if (draftLoadSeq.current !== reqSeq) return;
             setBufferCache((prev) => ({ ...prev, [tpl.id]: buf }));
           }
           setDraftNotice(`Đã mở bản nháp #${id} (${tpl.name}).`);
@@ -414,6 +418,7 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
         }
       })
       .catch((e) => {
+        if (draftLoadSeq.current !== reqSeq) return;
         setError(e instanceof Error ? e.message : 'Không mở được bản nháp.');
       });
   }, [searchParams, templatesQuery.isSuccess, templates]);
@@ -448,8 +453,12 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
   }
 
   async function selectTemplate(tpl: Template) {
+    draftLoadSeq.current += 1;
     setError('');
     setMstNotice('');
+    setDraftId(null);
+    setDraftNotice('');
+    setDraftWarning('');
     setPreviewBlob(null);
     setLocalSample(null);
     setSelectedId(tpl.id);
@@ -469,8 +478,12 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
   }
 
   async function useBuiltInSample(samplePath: string, category: 'FORM' | 'CONTRACT', label: string) {
+    draftLoadSeq.current += 1;
     setError('');
     setMstNotice('');
+    setDraftId(null);
+    setDraftNotice('');
+    setDraftWarning('');
     setPreviewBlob(null);
     setSelectedId(null);
     try {

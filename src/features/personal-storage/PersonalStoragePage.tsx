@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -100,9 +100,9 @@ export function PersonalStoragePage() {
     queryFn: () => {
       if (tab === 'temp') return fetchPersonalFiles({ status: 'TEMPORARY', q: debouncedQ || undefined, page, size: 20 });
       if (tab === 'drafts') return fetchPersonalFiles({ status: 'READY', sourceModule: 'DOC_DRAFT', q: debouncedQ || undefined, page, size: 20 });
-      if (tab === 'generated') return fetchPersonalFiles({ status: 'READY', q: debouncedQ || undefined, page, size: 50 });
+      if (tab === 'generated') return fetchPersonalFiles({ status: 'READY', sourceModule: 'GENERATED', q: debouncedQ || undefined, page, size: 20 });
       return fetchPersonalFiles({
-        folderId: selectedFolderId,
+        folderId: debouncedQ ? undefined : (selectedFolderId ?? 0),
         status: 'READY',
         q: debouncedQ || undefined,
         page,
@@ -124,13 +124,22 @@ export function PersonalStoragePage() {
     enabled: tab === 'publications',
   });
 
-  const displayFiles = useMemo(() => {
-    const items = filesQuery.data?.items ?? [];
-    if (tab === 'generated') {
-      return items.filter((f) => f.sourceModule === 'DOC' || f.sourceModule === 'SIGN' || f.sourceModule === 'INV');
-    }
-    return items;
-  }, [filesQuery.data, tab]);
+  const displayFiles = filesQuery.data?.items ?? [];
+  const totalPages = filesQuery.data?.totalPages ?? 0;
+  const totalElements = filesQuery.data?.totalElements ?? 0;
+
+  const paginationControls = totalPages > 1 && (
+    <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-slate-100 text-xs">
+      <span className="mr-auto text-slate-500">{totalElements} tệp</span>
+      <button type="button" className="btn py-1 px-2.5 text-xs" disabled={page <= 0} onClick={() => setPage((p) => p - 1)}>
+        Trước
+      </button>
+      <span className="text-slate-700 font-medium">Trang {page + 1} / {totalPages}</span>
+      <button type="button" className="btn py-1 px-2.5 text-xs" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>
+        Sau
+      </button>
+    </div>
+  );
 
   function refreshAll() {
     qc.invalidateQueries({ queryKey: ['personal-quota'] });
@@ -568,6 +577,7 @@ export function PersonalStoragePage() {
                 ))}
               </div>
             )}
+            {paginationControls}
           </div>
         </div>
       )}
@@ -608,6 +618,7 @@ export function PersonalStoragePage() {
               ))}
             </div>
           )}
+          {paginationControls}
         </div>
       )}
 
@@ -648,6 +659,7 @@ export function PersonalStoragePage() {
               ))}
             </div>
           )}
+          {paginationControls}
         </div>
       )}
 
@@ -683,6 +695,7 @@ export function PersonalStoragePage() {
               ))}
             </div>
           )}
+          {paginationControls}
         </div>
       )}
 
