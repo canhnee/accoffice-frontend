@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
-import { Eye, EyeOff, Lock, LogIn, Sparkles, User } from 'lucide-react';
+import { Eye, EyeOff, Lock, LogIn, Power, User } from 'lucide-react';
 import { Navigate } from 'react-router-dom';
 import { getAccessToken, post, setSessionTokens } from '@/shared/api/httpClient';
 import { Brand } from '@/app/layouts/Brand';
@@ -253,10 +253,15 @@ export function LoginPage() {
           <button
             type="button"
             onClick={handlePullCord}
-            className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-slate-300 transition hover:border-white/25 hover:bg-white/10"
+            aria-label={lampOn ? 'Đổi màu hoặc tắt đèn' : 'Bật đèn'}
+            title={lampOn ? 'Đổi màu hoặc tắt đèn' : 'Bật đèn'}
+            className="mt-1 inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/5 transition hover:border-white/30 hover:bg-white/10"
+            style={{
+              borderColor: lampOn ? accentBorder : 'rgba(255,255,255,0.12)',
+              boxShadow: lampOn ? `0 0 14px -4px ${accent}` : 'none',
+            }}
           >
-            <Sparkles size={13} style={{ color: lampOn ? accent : '#94a3b8' }} />
-            {lampOn ? 'Kéo dây đèn · Đổi sắc màu' : 'Kéo dây đèn để bật sáng'}
+            <Power size={16} style={{ color: lampOn ? accent : '#64748b' }} />
           </button>
         </div>
 
