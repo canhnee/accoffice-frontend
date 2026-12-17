@@ -31,8 +31,8 @@ export function LoginPage() {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message] = useState(() => sessionStorage.getItem('loginMessage'));
-  // Start illuminated on step 0 (hue 45) so the login form is immediately ready; pulling the cord cycles hues and toggles off/on
-  const [lampStep, setLampStep] = useState<number>(0);
+  // Start with the lamp off (-1); pulling the cord turns it on, cycles hues, then turns it off again
+  const [lampStep, setLampStep] = useState<number>(-1);
   const [cordPulling, setCordPulling] = useState(false);
 
   const lampOn = lampStep >= 0;
