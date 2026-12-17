@@ -1,4 +1,5 @@
 """Run with Vite on 5173, Edge, Playwright, python-docx and PyMuPDF."""
+import os
 from io import BytesIO
 from docx import Document
 from docx.shared import Mm, Pt
@@ -22,14 +23,36 @@ def sample(lines, manual=False):
     return dict(name=f'{lines}.docx', mimeType='application/octet-stream', buffer=data.getvalue())
 
 
+ORIGIN = os.getenv('ACC_TEST_ORIGIN', 'http://localhost:5173')
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel='msedge')
     page = browser.new_page()
     page.set_default_timeout(8000)
-    page.add_init_script("sessionStorage.setItem('accoffice_token', 'fixture')")
-    page.route('http://localhost:5173/api/**', lambda r: r.fulfill(json=dict(ok=True, data=dict(
-        id=1, role='ADMIN', fullName='Admin', username='admin'))))
-    page.goto('http://localhost:5173/signing?tool=word-pdf')
+    page.add_init_script("try { localStorage.setItem('accoffice_token', 'fixture'); } catch {}")
+    network_posts = []
+
+    def handle_api(route):
+        req = route.request
+        if req.method == 'POST':
+            ct = req.headers.get('content-type', '')
+            assert 'multipart/form-data' not in ct, f'Unexpected file upload: {ct}'
+            network_posts.append((req.url, ct, req.post_data))
+        if req.url.endswith('/signing/history') and req.method == 'GET':
+            route.fulfill(json=dict(ok=True, data=[]))
+            return
+        if req.url.endswith('/signing/history') and req.method == 'POST':
+            body = req.post_data_json or {}
+            route.fulfill(json=dict(ok=True, data=dict(
+                id=1, tool=body.get('tool', ''), filename=body.get('filename', ''),
+                detail=body.get('detail', ''), mime='application/pdf', size=0, hasFile=False,
+                createdAt='2026-12-17T04:00:00Z')))
+            return
+        route.fulfill(json=dict(ok=True, data=dict(
+            id=1, role='ADMIN', fullName='Admin', username='admin')))
+
+    page.route(ORIGIN + '/api/**', handle_api)
+    page.goto(ORIGIN + '/signing?tool=word-pdf')
     for lines, manual, count in [(41, False, 1), (2, True, 2), (80, False, 2)]:
         page.locator('input[accept=".docx,.doc,.odt"]').set_input_files(sample(lines, manual))
         button = page.get_by_role('button', name='In / Lưu PDF A4')

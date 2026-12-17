@@ -1,7 +1,9 @@
 """Run with Python Playwright and Edge on the local Vite server. All API calls use fixtures."""
+import os
+from urllib.parse import parse_qs, urlparse
 from playwright.sync_api import expect, sync_playwright
 
-ORIGIN = 'http://localhost:5173'
+ORIGIN = os.getenv('ACC_TEST_ORIGIN', 'http://localhost:5173')
 
 
 def check(page):
@@ -18,6 +20,29 @@ def check(page):
             data = dict(id=10, role='ADMIN', fullName='Admin', username='admin')
         elif path == 'files/banks':
             data = {'MB': 'MBBank · Ngân hàng TMCP Quân đội', 'NAB': 'NamABank · Ngân hàng TMCP Nam Á'}
+        elif path.startswith('files/folders'):
+            qs = parse_qs(urlparse(req.url).query)
+            sec = qs.get('section', ['phanmem'])[0]
+            paths = set()
+            for f in files:
+                if f['section'] == sec and f.get('prefixPath'):
+                    parts = f['prefixPath'].split('/')
+                    for i in range(1, len(parts) + 1):
+                        paths.add('/'.join(parts[:i]))
+            data = sorted(paths)
+        elif path.startswith('files/search'):
+            qs = parse_qs(urlparse(req.url).query)
+            sec = qs.get('section', ['phanmem'])[0]
+            folder = qs.get('folder', [''])[0]
+            q = qs.get('q', [''])[0].lower()
+            matched = [
+                f for f in files
+                if f['section'] == sec
+                and (not folder or f['prefixPath'] == folder or f['prefixPath'].startswith(folder + '/'))
+                and (not q or q in f['name'].lower() or q in f['prefixPath'].lower())
+            ]
+            data = dict(items=matched, totalElements=len(matched), totalPages=1 if matched else 0,
+                        totalSize=sum(f['size'] for f in matched), branchCount=len(matched))
         elif path.startswith('files?section='):
             data = [f for f in files if f['section'] == path.split('=')[-1]]
         elif path == 'files/presign':
@@ -26,6 +51,15 @@ def check(page):
         elif path.endswith('/complete'):
             item = uploads[-1]
             files.append(dict(item, id=10 + len(uploads), name=item['fileName'], createdAt='2026-12-16T07:00:00Z'))
+        elif path.startswith('articles/search'):
+            qs = parse_qs(urlparse(req.url).query)
+            q = qs.get('q', [''])[0].lower()
+            matched = [a for a in articles if not q or q in a['title'].lower() or q in a['bodyMarkdown'].lower()]
+            data = dict(items=[dict(id=a['id'], title=a['title'], updatedAt=a['updatedAt']) for a in matched],
+                        totalElements=len(matched), totalPages=1 if matched else 0)
+        elif path.startswith('articles/') and path.split('/')[-1].isdigit():
+            aid = int(path.split('/')[-1])
+            data = next((a for a in articles if a['id'] == aid), None)
         elif path == 'articles':
             if req.method == 'POST':
                 articles.append(dict(req.post_data_json, id=1, updatedAt='2026-12-16T07:00:00Z'))
@@ -35,7 +69,7 @@ def check(page):
         route.fulfill(json={'ok': True, 'data': data})
 
     page.route(ORIGIN + '/api/**', fixture)
-    page.add_init_script("sessionStorage.setItem('accoffice_token', 'fixture')")
+    page.add_init_script("localStorage.setItem('accoffice_token', 'fixture')")
     page.goto(ORIGIN + '/library?tool=upload')
 
     def button(name):
