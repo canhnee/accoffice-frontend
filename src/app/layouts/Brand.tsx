@@ -1,5 +1,5 @@
-export function Brand({ size = 'md', showWorkspace = true }: { size?: 'sm' | 'md' | 'lg'; showWorkspace?: boolean }) {
-  const heightClass = size === 'lg' ? 'h-10' : size === 'sm' ? 'h-6' : 'h-7';
+export function Brand({ size = 'md', showWorkspace = true }: { size?: 'sm' | 'md' | 'lg' | 'xl'; showWorkspace?: boolean }) {
+  const heightClass = size === 'xl' ? 'h-14 sm:h-16' : size === 'lg' ? 'h-10' : size === 'sm' ? 'h-6' : 'h-7';
   return (
     <span className="inline-flex items-center gap-2.5">
       <img

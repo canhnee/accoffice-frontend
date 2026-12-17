@@ -117,7 +117,7 @@ export function LoginPage() {
       {/* Top branding */}
       <header className="relative z-10 mb-6 flex flex-col items-center text-center sm:mb-8">
         <div className="drop-shadow-[0_2px_12px_rgba(255,255,255,0.22)]">
-          <Brand size="md" showWorkspace={false} />
+          <Brand size="xl" showWorkspace={false} />
         </div>
         <p
           className="mt-3 text-[11px] font-semibold uppercase tracking-[0.28em] transition-colors duration-500"
