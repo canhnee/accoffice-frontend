@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { renderWordPreview, wordPrintPage } from '@/engines/docx/print';
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  Check,
   CheckCircle2,
   Clock,
   Download,
@@ -15,11 +16,14 @@ import {
   Layers,
   Minimize2,
   PenTool,
+  Pencil,
   Printer,
   Trash2,
   UploadCloud,
+  X,
 } from 'lucide-react';
 import { apiFetch } from '@/shared/api/httpClient';
+import { foldVietnamese } from '@/shared/utils/format';
 import {
   compressPdf,
   formatBytes,
@@ -31,18 +35,17 @@ import {
   type CompressPreset,
 } from '@/engines/pdf/pdfTools';
 import { RadialPdfWheel } from './RadialPdfWheel';
+import {
+  clearSigningHistory,
+  deleteSigningHistoryItem,
+  downloadSigningHistoryFile,
+  fetchSigningHistory,
+  renameSigningHistory,
+  saveSigningHistory,
+  type SigningHistoryItem,
+} from './signingHistoryApi';
 
 export type SignTab = 'merge' | 'to-png' | 'from-img' | 'compress' | 'word-pdf' | 'sign';
-
-type HistoryEntry = {
-  id: number;
-  tool: string;
-  filename: string;
-  detail: string;
-  size: number;
-  time: string;
-  blob: Blob;
-};
 
 type DropSeed = {
   id: number;
@@ -57,8 +60,61 @@ function moveItem<T>(list: T[], from: number, to: number): T[] {
   return copy;
 }
 
-function nowTime() {
-  return new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function formatHistoryTime(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    day: '2-digit',
+    month: '2-digit',
+  });
+}
+
+function stripExtension(name: string, ext: string) {
+  const escaped = ext.replace('.', '\\.');
+  return name.replace(new RegExp(`${escaped}$`, 'i'), '');
+}
+
+function buildOutputFilename(stem: string, ext: string, fallbackStem: string) {
+  const cleanStem = stripExtension(stem.trim(), ext)
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const finalStem = cleanStem || fallbackStem;
+  return `${finalStem}${ext}`;
+}
+
+function FilenameField({
+  value,
+  onChange,
+  ext,
+  placeholder,
+  label = 'Tên tệp khi tải xuống',
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  ext: string;
+  placeholder: string;
+  label?: string;
+}) {
+  return (
+    <label className="field max-w-md">
+      <span>{label}</span>
+      <div className="flex items-stretch overflow-hidden rounded-lg border border-slate-300 bg-white focus-within:border-[#1E3A5F] focus-within:ring-2 focus-within:ring-[#1E3A5F]/15">
+        <input
+          type="text"
+          value={value}
+          placeholder={placeholder}
+          onChange={e => onChange(e.target.value)}
+          className="min-w-0 flex-1 border-0 bg-transparent px-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-0"
+        />
+        <span className="inline-flex items-center border-l border-slate-200 bg-slate-50 px-2.5 font-mono text-xs font-semibold text-slate-600">
+          {ext}
+        </span>
+      </div>
+    </label>
+  );
 }
 
 const BEAUTIFUL_SM =
@@ -69,16 +125,47 @@ const BEAUTIFUL_MD =
 export default function PdfWorkspace({
   tab,
   onTabChange,
+  userId,
 }: {
   tab: SignTab;
   onTabChange: (next: SignTab) => void;
+  userId?: number;
 }) {
+  const queryClient = useQueryClient();
   const [dragOver, setDragOver] = useState(false);
   const [dropError, setDropError] = useState('');
   const [pendingSinglePdf, setPendingSinglePdf] = useState<File | null>(null);
   const [dropSeed, setDropSeed] = useState<DropSeed>({ id: 0, files: [] });
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [historyNotice, setHistoryNotice] = useState('');
+  const [historyQuery, setHistoryQuery] = useState('');
+  const [historyPage, setHistoryPage] = useState(0);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingName, setEditingName] = useState('');
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+
+  const historyQueryKey = ['signing-history', userId ?? 'me'] as const;
+  const historyQueryObj = useQuery({
+    queryKey: historyQueryKey,
+    queryFn: fetchSigningHistory,
+  });
+  const history = historyQueryObj.data ?? [];
+
+  useEffect(() => {
+    setHistoryPage(0);
+  }, [historyQuery]);
+
+  const hq = foldVietnamese(historyQuery);
+  const filteredHistory = hq
+    ? history.filter(item => foldVietnamese(`${item.tool} ${item.filename} ${item.detail}`).includes(hq))
+    : history;
+  const HISTORY_PAGE_SIZE = 5;
+  const historyTotalPages = Math.ceil(filteredHistory.length / HISTORY_PAGE_SIZE);
+  const safeHistoryPage = historyTotalPages > 0 ? Math.min(historyPage, historyTotalPages - 1) : 0;
+  const visibleHistory = filteredHistory.slice(
+    safeHistoryPage * HISTORY_PAGE_SIZE,
+    (safeHistoryPage + 1) * HISTORY_PAGE_SIZE
+  );
 
   useEffect(() => {
     if (!panelRef.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -92,11 +179,83 @@ export default function PdfWorkspace({
     return () => ctx.revert();
   }, [tab]);
 
-  function recordHistory(tool: string, filename: string, detail: string, blob: Blob) {
-    setHistory(prev => [
-      { id: Date.now() + Math.random(), tool, filename, detail, size: blob.size, time: nowTime(), blob },
-      ...prev.slice(0, 14),
-    ]);
+  async function recordHistory(tool: string, filename: string, detail: string, size?: number, mime?: string): Promise<number | null> {
+    setHistoryNotice('');
+    try {
+      const saved = await saveSigningHistory({ tool, filename, detail, size, mime });
+      queryClient.setQueryData<SigningHistoryItem[]>(historyQueryKey, prev => [
+        saved,
+        ...(prev ?? []).filter(item => item.id !== saved.id).slice(0, 49),
+      ]);
+      return saved.id;
+    } catch (e) {
+      setHistoryNotice(e instanceof Error ? e.message : 'Không lưu được lịch sử thao tác lên tài khoản.');
+      return null;
+    }
+  }
+
+  async function syncHistoryFilename(id: number | null, filename: string) {
+    if (!id) return;
+    try {
+      const updated = await renameSigningHistory(id, filename);
+      queryClient.setQueryData<SigningHistoryItem[]>(historyQueryKey, prev =>
+        (prev ?? []).map(item => (item.id === id ? updated : item))
+      );
+    } catch {
+      // Keep local download smooth even if rename sync fails
+    }
+  }
+
+  async function handleSaveInlineRename(item: SigningHistoryItem) {
+    const clean = editingName.trim().replace(/[\\/:*?"<>|]+/g, '-');
+    if (!clean) {
+      setEditingId(null);
+      return;
+    }
+    try {
+      const updated = await renameSigningHistory(item.id, clean);
+      queryClient.setQueryData<SigningHistoryItem[]>(historyQueryKey, prev =>
+        (prev ?? []).map(entry => (entry.id === item.id ? updated : entry))
+      );
+      setEditingId(null);
+      setHistoryNotice('');
+    } catch (e) {
+      setHistoryNotice(e instanceof Error ? e.message : 'Không đổi được tên tệp.');
+    }
+  }
+
+  async function handleDownloadHistory(item: SigningHistoryItem) {
+    setHistoryNotice('');
+    setDownloadingId(item.id);
+    try {
+      await downloadSigningHistoryFile(item.id, item.filename);
+    } catch (e) {
+      setHistoryNotice(e instanceof Error ? e.message : 'Không tải được tệp từ lịch sử.');
+    } finally {
+      setDownloadingId(null);
+    }
+  }
+
+  async function handleDeleteHistoryItem(id: number) {
+    setHistoryNotice('');
+    try {
+      await deleteSigningHistoryItem(id);
+      queryClient.setQueryData<SigningHistoryItem[]>(historyQueryKey, prev =>
+        (prev ?? []).filter(item => item.id !== id)
+      );
+    } catch (e) {
+      setHistoryNotice(e instanceof Error ? e.message : 'Không xóa được mục lịch sử.');
+    }
+  }
+
+  async function handleClearHistory() {
+    setHistoryNotice('');
+    try {
+      await clearSigningHistory();
+      queryClient.setQueryData<SigningHistoryItem[]>(historyQueryKey, []);
+    } catch (e) {
+      setHistoryNotice(e instanceof Error ? e.message : 'Không xóa được lịch sử.');
+    }
   }
 
   function handleSmartFiles(list: FileList | null) {
@@ -200,72 +359,173 @@ export default function PdfWorkspace({
           {dropError && <p role="alert" className="error w-full text-xs">{dropError}</p>}
         </div>
 
-        {/* Right: Active Tool Panel + Session History */}
+        {/* Right: Active Tool Panel + Account History */}
         <div className="space-y-4">
           <div ref={panelRef} className={`rounded-2xl bg-white p-5 sm:p-6 ${BEAUTIFUL_MD}`}>
-            {tab === 'merge' && <MergePdfPanel seed={dropSeed} onDone={recordHistory} />}
-            {tab === 'to-png' && <PdfToPngPanel seed={dropSeed} onDone={recordHistory} />}
-            {tab === 'from-img' && <ImagesToPdfPanel seed={dropSeed} onDone={recordHistory} />}
-            {tab === 'compress' && <CompressPdfPanel seed={dropSeed} onDone={recordHistory} />}
-            {tab === 'word-pdf' && <WordToPdfPanel seed={dropSeed} />}
+            {tab === 'merge' && <MergePdfPanel seed={dropSeed} onDone={recordHistory} onRenameHistory={syncHistoryFilename} />}
+            {tab === 'to-png' && <PdfToPngPanel seed={dropSeed} onDone={recordHistory} onRenameHistory={syncHistoryFilename} />}
+            {tab === 'from-img' && <ImagesToPdfPanel seed={dropSeed} onDone={recordHistory} onRenameHistory={syncHistoryFilename} />}
+            {tab === 'compress' && <CompressPdfPanel seed={dropSeed} onDone={recordHistory} onRenameHistory={syncHistoryFilename} />}
+            {tab === 'word-pdf' && <WordToPdfPanel seed={dropSeed} onDone={recordHistory} />}
             {tab === 'sign' && <RemoteSignPanel />}
           </div>
 
-          {history.length > 0 && (
-            <section className={`rounded-2xl bg-white p-4 sm:p-5 ${BEAUTIFUL_MD}`}>
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-700">
-                  <Clock size={14} className="text-[#1E3A5F]" />
-                  Lịch sử xử lý trong phiên ({history.length})
-                </h2>
-                <button
-                  type="button"
-                  className="text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline"
-                  onClick={() => setHistory([])}
-                >
-                  Xóa lịch sử
-                </button>
-              </div>
+          <section className={`rounded-2xl bg-white p-4 sm:p-5 ${BEAUTIFUL_MD}`}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-700">
+                <Clock size={14} className="text-[#1E3A5F]" />
+                Lịch sử thao tác &amp; tệp ({filteredHistory.length}/{history.length} · tối đa 50 mục gần nhất)
+              </h2>
+              {history.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="search"
+                    value={historyQuery}
+                    onChange={e => setHistoryQuery(e.target.value)}
+                    placeholder="Tìm tên tệp hoặc công cụ…"
+                    aria-label="Tìm trong lịch sử thao tác PDF"
+                    className="control min-h-8 w-48 py-1 text-xs"
+                  />
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-slate-500 hover:text-slate-900 hover:underline"
+                    onClick={() => void handleClearHistory()}
+                  >
+                    Xóa tất cả
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {historyNotice && <p role="alert" className="error mb-3 text-xs">{historyNotice}</p>}
+
+            {historyQueryObj.isPending ? (
+              <p className="text-xs text-slate-500">Đang tải lịch sử tài khoản…</p>
+            ) : historyQueryObj.isError ? (
+              <p className="text-xs text-amber-700">Không tải được lịch sử tài khoản.</p>
+            ) : history.length === 0 ? (
+              <p className="rounded-xl bg-slate-50 px-3.5 py-3 text-xs text-slate-500">
+                Chưa có thao tác nào. Kết quả ghép, nén, tách ảnh hoặc chuyển đổi sẽ được lưu riêng theo tài khoản để bạn tải lại bất cứ lúc nào.
+              </p>
+            ) : visibleHistory.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-200 px-3.5 py-4 text-center text-xs text-slate-500">
+                Không có mục lịch sử khớp bộ lọc.
+              </p>
+            ) : (
+              <>
               <ul className={`divide-y divide-slate-200 rounded-xl bg-slate-50/70 ${BEAUTIFUL_SM}`}>
-                {history.map(item => (
+                {visibleHistory.map(item => (
                   <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
-                    <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="rounded bg-[#EDF2F7] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#1E3A5F]">
                           {item.tool}
                         </span>
-                        <span className="font-semibold text-slate-900">{item.filename}</span>
-                        <span className="font-mono text-[11px] text-slate-500">· {item.time}</span>
+                        {editingId === item.id ? (
+                          <form
+                            className="inline-flex items-center gap-1"
+                            onSubmit={e => {
+                              e.preventDefault();
+                              void handleSaveInlineRename(item);
+                            }}
+                          >
+                            <input
+                              type="text"
+                              value={editingName}
+                              onChange={e => setEditingName(e.target.value)}
+                              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-900 focus:border-[#1E3A5F] focus:outline-none"
+                              autoFocus
+                            />
+                            <button type="submit" className="rounded p-1 text-emerald-700 hover:bg-emerald-50" aria-label="Lưu tên">
+                              <Check size={13} />
+                            </button>
+                            <button type="button" className="rounded p-1 text-slate-500 hover:bg-slate-200" aria-label="Hủy đổi tên" onClick={() => setEditingId(null)}>
+                              <X size={13} />
+                            </button>
+                          </form>
+                        ) : (
+                          <>
+                            <span className="font-semibold text-slate-900 break-all">{item.filename}</span>
+                            <button
+                              type="button"
+                              className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                              aria-label="Đổi tên tệp"
+                              title="Đổi tên tệp"
+                              onClick={() => {
+                                setEditingId(item.id);
+                                setEditingName(item.filename);
+                              }}
+                            >
+                              <Pencil size={12} />
+                            </button>
+                          </>
+                        )}
+                        <span className="font-mono text-[11px] text-slate-500">· {formatHistoryTime(item.createdAt)}</span>
                       </div>
                       <p className="text-slate-600">
-                        {item.detail} ({formatBytes(item.size)})
+                        {item.detail}{item.size > 0 ? ` (${formatBytes(item.size)})` : ''}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      className="sk-surface sk-label rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-700"
-                      onClick={() => triggerDownload(item.blob, item.filename)}
-                    >
-                      <span className="inline-flex items-center gap-1"><Download size={12} /> Tải lại</span>
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {item.hasFile && (
+                        <button
+                          type="button"
+                          disabled={downloadingId === item.id}
+                          className="sk-surface sk-label rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-700 disabled:opacity-50"
+                          onClick={() => void handleDownloadHistory(item)}
+                        >
+                          <span className="inline-flex items-center gap-1">
+                            <Download size={12} />
+                            {downloadingId === item.id ? 'Đang tải…' : 'Tải lại'}
+                          </span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200 hover:text-rose-600"
+                        aria-label="Xóa khỏi lịch sử"
+                        title="Xóa khỏi lịch sử"
+                        onClick={() => void handleDeleteHistoryItem(item.id)}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
-            </section>
-          )}
+              {historyTotalPages > 1 && (
+                <div className="mt-3 flex items-center justify-end gap-2 text-xs text-slate-600">
+                  <button type="button" className="btn px-2.5 py-1" disabled={safeHistoryPage === 0} onClick={() => setHistoryPage(p => p - 1)}>Trước</button>
+                  <span>{safeHistoryPage + 1} / {historyTotalPages}</span>
+                  <button type="button" className="btn px-2.5 py-1" disabled={safeHistoryPage + 1 >= historyTotalPages} onClick={() => setHistoryPage(p => p + 1)}>Sau</button>
+                </div>
+              )}
+              </>
+            )}
+          </section>
         </div>
       </div>
     </div>
   );
 }
 
-type HistoryRecorder = (tool: string, filename: string, detail: string, blob: Blob) => void;
+type HistoryRecorder = (tool: string, filename: string, detail: string, size?: number, mime?: string) => Promise<number | null>;
+type HistoryRenamer = (id: number | null, filename: string) => Promise<void>;
 
-function MergePdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecorder }) {
+function MergePdfPanel({
+  seed,
+  onDone,
+  onRenameHistory,
+}: {
+  seed: DropSeed;
+  onDone: HistoryRecorder;
+  onRenameHistory: HistoryRenamer;
+}) {
   const [files, setFiles] = useState<File[]>([]);
+  const [outputStem, setOutputStem] = useState('ghep-tai-lieu');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<{ blob: Blob; pageCount: number; name: string } | null>(null);
+  const [result, setResult] = useState<{ blob: Blob; pageCount: number; savedName: string; historyId: number | null } | null>(null);
 
   useEffect(() => {
     if (!seed.id || !seed.files.length) return;
@@ -296,9 +556,9 @@ function MergePdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
     try {
       const payload = await Promise.all(files.map(async f => ({ name: f.name, buffer: await f.arrayBuffer() })));
       const merged = await mergePdfs(payload);
-      const outName = 'ghep-tai-lieu.pdf';
-      setResult({ ...merged, name: outName });
-      onDone('Ghép PDF', outName, `Đã ghép ${files.length} tệp (${merged.pageCount} trang)`, merged.blob);
+      const outName = buildOutputFilename(outputStem, '.pdf', 'ghep-tai-lieu');
+      const historyId = await onDone('Ghép PDF', outName, `Đã ghép ${files.length} tệp (${merged.pageCount} trang)`, merged.blob.size, 'application/pdf');
+      setResult({ ...merged, savedName: outName, historyId });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không ghép được PDF.');
     } finally {
@@ -306,20 +566,33 @@ function MergePdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
     }
   }
 
+  function handleDownload() {
+    if (!result) return;
+    const finalName = buildOutputFilename(outputStem, '.pdf', 'ghep-tai-lieu');
+    triggerDownload(result.blob, finalName);
+    if (result.historyId && finalName !== result.savedName) {
+      setResult(prev => (prev ? { ...prev, savedName: finalName } : prev));
+      void onRenameHistory(result.historyId, finalName);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <h2 className="text-base font-bold text-slate-900">Ghép nhiều tệp PDF</h2>
 
-      <label className="field max-w-md">
-        <span>Thêm tệp PDF</span>
-        <input
-          type="file"
-          accept=".pdf,application/pdf"
-          multiple
-          className="file:mr-3 file:rounded file:border-0 file:bg-[#EDF2F7] file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#1E3A5F] hover:file:bg-slate-200"
-          onChange={e => { addFiles(e.target.files); e.target.value = ''; }}
-        />
-      </label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="field">
+          <span>Thêm tệp PDF</span>
+          <input
+            type="file"
+            accept=".pdf,application/pdf"
+            multiple
+            className="file:mr-3 file:rounded file:border-0 file:bg-[#EDF2F7] file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#1E3A5F] hover:file:bg-slate-200"
+            onChange={e => { addFiles(e.target.files); e.target.value = ''; }}
+          />
+        </label>
+        <FilenameField value={outputStem} onChange={setOutputStem} ext=".pdf" placeholder="ghep-tai-lieu" />
+      </div>
 
       {files.length > 0 && (
         <ul className="space-y-2">
@@ -354,7 +627,7 @@ function MergePdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
           {busy ? 'Đang ghép PDF…' : `Ghép ${files.length} tệp PDF`}
         </button>
         {result && (
-          <button type="button" className="btn" onClick={() => triggerDownload(result.blob, result.name)}>
+          <button type="button" className="btn" onClick={handleDownload}>
             <Download size={15} />
             Tải về ({result.pageCount} trang · {formatBytes(result.blob.size)})
           </button>
@@ -371,11 +644,21 @@ function MergePdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
   );
 }
 
-function PdfToPngPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecorder }) {
+function PdfToPngPanel({
+  seed,
+  onDone,
+  onRenameHistory,
+}: {
+  seed: DropSeed;
+  onDone: HistoryRecorder;
+  onRenameHistory: HistoryRenamer;
+}) {
   const [file, setFile] = useState<File | null>(null);
+  const [outputStem, setOutputStem] = useState('trang-pdf');
   const [scale, setScale] = useState(2);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [pages, setPages] = useState<{ page: number; blob: Blob; url: string; width: number; height: number }[]>([]);
+  const [savedMeta, setSavedMeta] = useState<{ historyId: number | null; savedName: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -384,6 +667,8 @@ function PdfToPngPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
     const pdf = seed.files.find(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
     if (pdf) {
       setFile(pdf);
+      setOutputStem(stripExtension(pdf.name, '.pdf') || 'trang-pdf');
+      setSavedMeta(null);
       setError('');
     }
   }, [seed]);
@@ -398,6 +683,7 @@ function PdfToPngPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
     if (!file) return;
     setError('');
     setBusy(true);
+    setSavedMeta(null);
     pages.forEach(p => URL.revokeObjectURL(p.url));
     setPages([]);
     setProgress({ done: 0, total: 0 });
@@ -406,12 +692,14 @@ function PdfToPngPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
       const rendered = await pdfToPngs(buf, scale, (done, total) => setProgress({ done, total }));
       setPages(rendered.map(item => ({ ...item, url: URL.createObjectURL(item.blob) })));
       if (rendered.length === 1) {
-        const name = `${(file.name.replace(/\.pdf$/i, '') || 'trang')}-trang-1.png`;
-        onDone('PDF → PNG', name, `1 trang (${rendered[0].width}×${rendered[0].height})`, rendered[0].blob);
+        const name = buildOutputFilename(outputStem, '.png', 'trang-1');
+        const historyId = await onDone('PDF → PNG', name, `1 trang (${rendered[0].width}×${rendered[0].height})`, rendered[0].blob.size, 'image/png');
+        setSavedMeta({ historyId, savedName: name });
       } else if (rendered.length > 1) {
-        const zip = await packPngZip(rendered, file.name);
-        const zipName = `${file.name.replace(/\.pdf$/i, '') || 'trang-pdf'}-png.zip`;
-        onDone('PDF → PNG', zipName, `${rendered.length} trang ảnh PNG`, zip);
+        const zip = await packPngZip(rendered, outputStem || file.name);
+        const zipName = buildOutputFilename(outputStem, '.zip', 'trang-pdf-png');
+        const historyId = await onDone('PDF → PNG', zipName, `${rendered.length} trang ảnh PNG`, zip.size, 'application/zip');
+        setSavedMeta({ historyId, savedName: zipName });
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không chuyển được PDF sang PNG.');
@@ -423,12 +711,29 @@ function PdfToPngPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
 
   async function handleDownloadZip() {
     if (!file || !pages.length) return;
-    const zip = await packPngZip(pages, file.name);
-    const base = file.name.replace(/\.pdf$/i, '') || 'trang-pdf';
-    triggerDownload(zip, `${base}-png.zip`);
+    const cleanPrefix = stripExtension(outputStem.trim(), '.zip').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'trang-pdf';
+    const zip = await packPngZip(pages, cleanPrefix);
+    const zipName = buildOutputFilename(outputStem, '.zip', 'trang-pdf-png');
+    triggerDownload(zip, zipName);
+    if (savedMeta?.historyId && zipName !== savedMeta.savedName) {
+      setSavedMeta({ historyId: savedMeta.historyId, savedName: zipName });
+      void onRenameHistory(savedMeta.historyId, zipName);
+    }
+  }
+
+  function handleDownloadPage(p: { page: number; blob: Blob }) {
+    const pageName = pages.length === 1
+      ? buildOutputFilename(outputStem, '.png', 'trang-1')
+      : `${stripExtension(outputStem.trim(), '.png').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'trang'}-trang-${p.page}.png`;
+    triggerDownload(p.blob, pageName);
+    if (pages.length === 1 && savedMeta?.historyId && pageName !== savedMeta.savedName) {
+      setSavedMeta({ historyId: savedMeta.historyId, savedName: pageName });
+      void onRenameHistory(savedMeta.historyId, pageName);
+    }
   }
 
   const pct = progress?.total ? Math.round((progress.done / progress.total) * 100) : 0;
+  const targetExt = pages.length === 1 ? '.png' : '.zip';
 
   return (
     <div className="space-y-4">
@@ -442,8 +747,11 @@ function PdfToPngPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
             accept=".pdf,application/pdf"
             className="file:mr-3 file:rounded file:border-0 file:bg-[#EDF2F7] file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#1E3A5F] hover:file:bg-slate-200"
             onChange={e => {
+              const selected = e.target.files?.[0] ?? null;
               setError('');
-              setFile(e.target.files?.[0] ?? null);
+              setFile(selected);
+              setSavedMeta(null);
+              if (selected) setOutputStem(stripExtension(selected.name, '.pdf') || 'trang-pdf');
             }}
           />
         </label>
@@ -457,6 +765,14 @@ function PdfToPngPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
           </select>
         </label>
       </div>
+
+      <FilenameField
+        value={outputStem}
+        onChange={setOutputStem}
+        ext={targetExt}
+        placeholder="trang-pdf"
+        label={pages.length === 1 ? 'Tên ảnh PNG khi tải xuống' : 'Tên tệp ZIP / tiền tố ảnh khi tải xuống'}
+      />
 
       {busy && progress && progress.total > 0 && (
         <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
@@ -495,7 +811,7 @@ function PdfToPngPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
                 <button
                   type="button"
                   className="btn px-2 py-1 text-xs"
-                  onClick={() => triggerDownload(p.blob, `${(file?.name.replace(/\.pdf$/i, '') || 'trang')}-trang-${p.page}.png`)}
+                  onClick={() => handleDownloadPage(p)}
                 >
                   <Download size={12} /> PNG
                 </button>
@@ -508,12 +824,21 @@ function PdfToPngPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecord
   );
 }
 
-function ImagesToPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecorder }) {
+function ImagesToPdfPanel({
+  seed,
+  onDone,
+  onRenameHistory,
+}: {
+  seed: DropSeed;
+  onDone: HistoryRecorder;
+  onRenameHistory: HistoryRenamer;
+}) {
   const [files, setFiles] = useState<File[]>([]);
+  const [outputStem, setOutputStem] = useState('anh-sang-pdf-a4');
   const [orientation, setOrientation] = useState<'auto' | 'portrait' | 'landscape'>('auto');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<{ blob: Blob; pageCount: number } | null>(null);
+  const [result, setResult] = useState<{ blob: Blob; pageCount: number; savedName: string; historyId: number | null } | null>(null);
 
   useEffect(() => {
     if (!seed.id || !seed.files.length) return;
@@ -544,12 +869,23 @@ function ImagesToPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
     try {
       const payload = await Promise.all(files.map(async f => ({ name: f.name, type: f.type, buffer: await f.arrayBuffer() })));
       const out = await imagesToPdf(payload, orientation);
-      setResult(out);
-      onDone('Ảnh → PDF A4', 'anh-sang-pdf-a4.pdf', `${out.pageCount} trang ảnh`, out.blob);
+      const outName = buildOutputFilename(outputStem, '.pdf', 'anh-sang-pdf-a4');
+      const historyId = await onDone('Ảnh → PDF A4', outName, `${out.pageCount} trang ảnh`, out.blob.size, 'application/pdf');
+      setResult({ ...out, savedName: outName, historyId });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không tạo được tệp PDF từ ảnh.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  function handleDownload() {
+    if (!result) return;
+    const finalName = buildOutputFilename(outputStem, '.pdf', 'anh-sang-pdf-a4');
+    triggerDownload(result.blob, finalName);
+    if (result.historyId && finalName !== result.savedName) {
+      setResult(prev => (prev ? { ...prev, savedName: finalName } : prev));
+      void onRenameHistory(result.historyId, finalName);
     }
   }
 
@@ -577,6 +913,8 @@ function ImagesToPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
           </select>
         </label>
       </div>
+
+      <FilenameField value={outputStem} onChange={setOutputStem} ext=".pdf" placeholder="anh-sang-pdf-a4" />
 
       {files.length > 0 && (
         <ul className="space-y-2">
@@ -611,7 +949,7 @@ function ImagesToPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
           {busy ? 'Đang tạo PDF…' : `Tạo PDF A4 (${files.length} ảnh)`}
         </button>
         {result && (
-          <button type="button" className="btn" onClick={() => triggerDownload(result.blob, 'anh-sang-pdf-a4.pdf')}>
+          <button type="button" className="btn" onClick={handleDownload}>
             <Download size={15} />
             Tải PDF ({result.pageCount} trang · {formatBytes(result.blob.size)})
           </button>
@@ -621,19 +959,36 @@ function ImagesToPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
   );
 }
 
-function CompressPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecorder }) {
+function CompressPdfPanel({
+  seed,
+  onDone,
+  onRenameHistory,
+}: {
+  seed: DropSeed;
+  onDone: HistoryRecorder;
+  onRenameHistory: HistoryRenamer;
+}) {
   const [file, setFile] = useState<File | null>(null);
+  const [outputStem, setOutputStem] = useState('tai-lieu-nen');
   const [preset, setPreset] = useState<CompressPreset>('medium');
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<{ blob: Blob; pageCount: number; originalSize: number; compressedSize: number } | null>(null);
+  const [result, setResult] = useState<{
+    blob: Blob;
+    pageCount: number;
+    originalSize: number;
+    compressedSize: number;
+    savedName: string;
+    historyId: number | null;
+  } | null>(null);
 
   useEffect(() => {
     if (!seed.id || !seed.files.length) return;
     const pdf = seed.files.find(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
     if (pdf) {
       setFile(pdf);
+      setOutputStem(`${stripExtension(pdf.name, '.pdf') || 'tai-lieu'}-nen`);
       setResult(null);
       setError('');
     }
@@ -648,17 +1003,28 @@ function CompressPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
     try {
       const buf = await file.arrayBuffer();
       const out = await compressPdf(buf, preset, (done, total) => setProgress({ done, total }));
-      setResult(out);
+      let historyId: number | null = null;
+      const outName = buildOutputFilename(outputStem, '.pdf', `${stripExtension(file.name, '.pdf') || 'tai-lieu'}-nen`);
       if (out.compressedSize < out.originalSize) {
-        const outName = `${file.name.replace(/\.pdf$/i, '')}-nen.pdf`;
         const pct = Math.round(((out.originalSize - out.compressedSize) / Math.max(1, out.originalSize)) * 100);
-        onDone('Nén PDF', outName, `Giảm ${pct}% (${formatBytes(out.originalSize)} → ${formatBytes(out.compressedSize)})`, out.blob);
+        historyId = await onDone('Nén PDF', outName, `Giảm ${pct}% (${formatBytes(out.originalSize)} → ${formatBytes(out.compressedSize)})`, out.blob.size, 'application/pdf');
       }
+      setResult({ ...out, savedName: outName, historyId });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Không nén được tệp PDF.');
     } finally {
       setBusy(false);
       setProgress(null);
+    }
+  }
+
+  function handleDownload() {
+    if (!result || !file) return;
+    const finalName = buildOutputFilename(outputStem, '.pdf', `${stripExtension(file.name, '.pdf') || 'tai-lieu'}-nen`);
+    triggerDownload(result.blob, finalName);
+    if (result.historyId && finalName !== result.savedName) {
+      setResult(prev => (prev ? { ...prev, savedName: finalName } : prev));
+      void onRenameHistory(result.historyId, finalName);
     }
   }
 
@@ -684,9 +1050,11 @@ function CompressPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
             accept=".pdf,application/pdf"
             className="file:mr-3 file:rounded file:border-0 file:bg-[#EDF2F7] file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#1E3A5F] hover:file:bg-slate-200"
             onChange={e => {
+              const selected = e.target.files?.[0] ?? null;
               setError('');
               setResult(null);
-              setFile(e.target.files?.[0] ?? null);
+              setFile(selected);
+              if (selected) setOutputStem(`${stripExtension(selected.name, '.pdf') || 'tai-lieu'}-nen`);
             }}
           />
         </label>
@@ -699,6 +1067,8 @@ function CompressPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
           </select>
         </label>
       </div>
+
+      <FilenameField value={outputStem} onChange={setOutputStem} ext=".pdf" placeholder="tai-lieu-nen" />
 
       {busy && progress && progress.total > 0 && (
         <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
@@ -742,7 +1112,7 @@ function CompressPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
             <button
               type="button"
               className="btn primary"
-              onClick={() => triggerDownload(result.blob, `${file.name.replace(/\.pdf$/i, '')}-nen.pdf`)}
+              onClick={handleDownload}
             >
               <Download size={15} />
               Tải bản đã nén ({formatBytes(result.compressedSize)})
@@ -754,9 +1124,10 @@ function CompressPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRec
   );
 }
 
-function WordToPdfPanel({ seed }: { seed: DropSeed }) {
+function WordToPdfPanel({ seed, onDone }: { seed: DropSeed; onDone: HistoryRecorder }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [outputStem, setOutputStem] = useState('tai-lieu-word');
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
 
@@ -778,16 +1149,33 @@ function WordToPdfPanel({ seed }: { seed: DropSeed }) {
       setError('Vui lòng chọn tệp Word (.docx).');
       return;
     }
+    setOutputStem(stripExtension(selected.name, '.docx') || 'tai-lieu-word');
     setStatus('Đang dựng bản xem trước A4…');
     setFile(selected);
+  }
+
+  function handlePrintSavePdf() {
+    if (!file || !frameRef.current?.contentWindow) return;
+    const outName = buildOutputFilename(outputStem, '.pdf', 'tai-lieu-word');
+    const cleanTitle = stripExtension(outName, '.pdf');
+    const prevParentTitle = document.title;
+    const frameDoc = frameRef.current.contentDocument;
+    if (frameDoc) frameDoc.title = cleanTitle;
+    document.title = cleanTitle;
+    try {
+      frameRef.current.contentWindow.print();
+    } finally {
+      document.title = prevParentTitle;
+    }
+    void onDone('Word → PDF', outName, `In / Lưu PDF A4 từ ${file.name}`);
   }
 
   return (
     <div className="space-y-4">
       <h2 className="text-base font-bold text-slate-900">Chuyển Word (.docx) sang PDF khổ A4</h2>
 
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="field min-w-[220px] flex-1">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="field">
           <span>Chọn tệp Word (.docx) {file ? `(${file.name})` : ''}</span>
           <input
             type="file"
@@ -796,13 +1184,17 @@ function WordToPdfPanel({ seed }: { seed: DropSeed }) {
             onChange={e => handleSelect(e.target.files?.[0] ?? null)}
           />
         </label>
-        {file && !status && !error && (
-          <button type="button" className="btn primary" onClick={() => frameRef.current?.contentWindow?.print()}>
+        <FilenameField value={outputStem} onChange={setOutputStem} ext=".pdf" placeholder="tai-lieu-word" label="Tên tệp gợi ý khi lưu PDF" />
+      </div>
+
+      {file && !status && !error && (
+        <div>
+          <button type="button" className="btn primary" onClick={handlePrintSavePdf}>
             <Printer size={15} />
             In / Lưu PDF A4
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {error && <p role="alert" className="error text-xs">{error}</p>}
       {status && <p role="status" className="text-xs text-slate-600">{status}</p>}

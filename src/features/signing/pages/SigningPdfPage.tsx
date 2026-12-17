@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
+import type { Profile } from '@/shared/api/httpClient';
 import type { SignTab } from '../PdfWorkspace';
 
 const PdfWorkspace = lazy(() => import('../PdfWorkspace'));
@@ -8,6 +9,7 @@ const PdfWorkspace = lazy(() => import('../PdfWorkspace'));
 const VALID_TABS: SignTab[] = ['merge', 'to-png', 'from-img', 'compress', 'word-pdf', 'sign'];
 
 export function SigningPdfPage() {
+  const user = useOutletContext<Profile | undefined>();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const raw = params.get('tool') ?? 'merge';
@@ -32,7 +34,7 @@ export function SigningPdfPage() {
       </div>
 
       <Suspense fallback={<p role="status" className="text-sm text-slate-600">Đang tải studio công cụ PDF…</p>}>
-        <PdfWorkspace tab={active} onTabChange={handleTabChange} />
+        <PdfWorkspace tab={active} onTabChange={handleTabChange} userId={user?.id} />
       </Suspense>
     </div>
   );
