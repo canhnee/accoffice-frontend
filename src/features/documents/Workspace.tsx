@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, FileSpreadsheet, FileText, Plus, Search, Trash2, Upload } from 'lucide-react';
-import { apiFetch, BASE_URL, endSession, tokenKey } from '@/shared/api/httpClient';
+import { apiFetch, authFetch, endSession, getAccessToken } from '@/shared/api/httpClient';
 import { MoneyInput } from '@/shared/components/MoneyInput';
 import { foldVietnamese, formatVnd } from '@/shared/utils/format';
 import { Preview } from './Preview';
@@ -25,11 +25,9 @@ type PackageItem = { label: string; price: number };
 type BusinessMst = { mst: string; name: string; address: string; status: string; shortName: string };
 
 async function fetchBinary(path: string): Promise<ArrayBuffer> {
-  const token = sessionStorage.getItem(tokenKey);
-  const res = await fetch(BASE_URL + path, {
-    headers: token ? { Authorization: 'Bearer ' + token } : {},
-  });
-  if (res.status === 401 && token) {
+  const hadToken = !!getAccessToken();
+  const res = await authFetch(path);
+  if (res.status === 401 && hadToken) {
     endSession('Phiên đã hết hạn. Vui lòng đăng nhập lại.');
   }
   if (!res.ok) {
@@ -49,9 +47,9 @@ function matchMstField(field: { key: string; label: string }, biz: BusinessMst):
   return null;
 }
 
-export default function Workspace({ mode }: { mode: string }) {
+export default function Workspace({ mode, initialCategory = 'ALL' }: { mode: string; initialCategory?: 'ALL' | 'CONTRACT' }) {
   if (mode === 'import') return <ImportWorkspace />;
-  return <FillWorkspace initialCategory={mode === 'contract' ? 'CONTRACT' : 'ALL'} lockContract={mode === 'contract'} />;
+  return <FillWorkspace initialCategory={initialCategory} />;
 }
 
 function ImportWorkspace() {
@@ -312,7 +310,7 @@ function ImportWorkspace() {
   );
 }
 
-function FillWorkspace({ initialCategory, lockContract }: { initialCategory: 'ALL' | 'CONTRACT'; lockContract: boolean }) {
+function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT' }) {
   const templatesQuery = useQuery({
     queryKey: ['templates'],
     queryFn: () => apiFetch<Template[]>('/templates'),
@@ -355,13 +353,12 @@ function FillWorkspace({ initialCategory, lockContract }: { initialCategory: 'AL
   const filteredTemplates = useMemo(() => {
     const q = foldVietnamese(search);
     return templates.filter(t => {
-      if (lockContract && t.category !== 'CONTRACT') return false;
-      if (!lockContract && categoryFilter !== 'ALL' && t.category !== categoryFilter) return false;
+      if (categoryFilter !== 'ALL' && t.category !== categoryFilter) return false;
       if (providerFilter !== 'ALL' && t.provider !== providerFilter) return false;
       if (q && !foldVietnamese(`${t.name} ${t.provider} ${t.category}`).includes(q)) return false;
       return true;
     });
-  }, [templates, lockContract, categoryFilter, providerFilter, search]);
+  }, [templates, categoryFilter, providerFilter, search]);
 
   const activeTemplate = localSample?.template ?? templates.find(t => t.id === selectedId) ?? null;
   const activeBuffer = localSample ? localSample.buffer : (selectedId !== null ? bufferCache[selectedId] : undefined);
@@ -499,21 +496,19 @@ function FillWorkspace({ initialCategory, lockContract }: { initialCategory: 'AL
             </div>
           </label>
           <div className="grid grid-cols-2 gap-2">
-            {!lockContract && (
-              <select
-                aria-label="Lọc theo loại"
-                className="control text-xs"
-                value={categoryFilter}
-                onChange={e => setCategoryFilter(e.target.value as 'ALL' | 'FORM' | 'CONTRACT')}
-              >
-                <option value="ALL">Tất cả loại</option>
-                <option value="FORM">Phiếu yêu cầu</option>
-                <option value="CONTRACT">Hợp đồng</option>
-              </select>
-            )}
+            <select
+              aria-label="Lọc theo loại"
+              className="control text-xs"
+              value={categoryFilter}
+              onChange={e => setCategoryFilter(e.target.value as 'ALL' | 'FORM' | 'CONTRACT')}
+            >
+              <option value="ALL">Tất cả loại</option>
+              <option value="FORM">Phiếu yêu cầu</option>
+              <option value="CONTRACT">Hợp đồng</option>
+            </select>
             <select
               aria-label="Lọc theo nhà cung cấp"
-              className={`control text-xs ${lockContract ? 'col-span-2' : ''}`}
+              className="control text-xs"
               value={providerFilter}
               onChange={e => setProviderFilter(e.target.value)}
             >
@@ -536,7 +531,7 @@ function FillWorkspace({ initialCategory, lockContract }: { initialCategory: 'AL
             <button
               type="button"
               className="btn w-full justify-center text-xs"
-              onClick={() => void useBuiltInSample(lockContract ? '/hop-dong.docx' : '/phieu.docx', lockContract ? 'CONTRACT' : 'FORM', lockContract ? 'Hợp đồng dịch vụ mẫu' : 'Phiếu yêu cầu mẫu')}
+              onClick={() => void useBuiltInSample(categoryFilter === 'CONTRACT' ? '/hop-dong.docx' : '/phieu.docx', categoryFilter === 'CONTRACT' ? 'CONTRACT' : 'FORM', categoryFilter === 'CONTRACT' ? 'Hợp đồng dịch vụ mẫu' : 'Phiếu yêu cầu mẫu')}
             >
               Mở tệp mẫu dựng sẵn
             </button>

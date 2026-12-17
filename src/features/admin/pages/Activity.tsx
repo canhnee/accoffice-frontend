@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/shared/api/httpClient';
 import type { Account } from './Users';
@@ -9,13 +9,22 @@ type Page = { items: Log[]; totalPages: number; totalElements: number };
 export function Activity({ accounts }: { accounts: Account[] }) {
   const [filters, setFilters] = useState('');
   const [page, setPage] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
   const { data, isError, refetch } = useQuery({
     queryKey: ['activity', filters, page],
     queryFn: () => apiFetch<Page>('/admin/activity?size=15&page=' + page + '&' + filters),
     staleTime: 0,
   });
+
+  function clearFilters() {
+    formRef.current?.reset();
+    if (!filters && !page) refetch();
+    setFilters('');
+    setPage(0);
+  }
+
   return <div className="space-y-4">
-    <form className="flex flex-wrap items-end gap-3" onSubmit={e => {
+    <form ref={formRef} className="flex flex-wrap items-end gap-3" onSubmit={e => {
       e.preventDefault();
       const query = new URLSearchParams();
       new FormData(e.currentTarget).forEach((value, key) => { if (value) query.set(key, String(value)); });
@@ -31,6 +40,7 @@ export function Activity({ accounts }: { accounts: Account[] }) {
       <label className="field">Từ ngày<input name="from" type="date" /></label>
       <label className="field">Đến ngày<input name="to" type="date" /></label>
       <button className="btn">Lọc nhật ký</button>
+      <button type="button" className="btn" disabled={!filters} onClick={clearFilters}>Xóa bộ lọc</button>
     </form>
     {isError ? <p role="alert" className="error">Không tải được nhật ký. Kiểm tra khoảng ngày và thử lọc lại.</p>
       : !data ? <p>Đang tải nhật ký…</p> : <>

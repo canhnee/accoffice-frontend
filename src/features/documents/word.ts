@@ -40,7 +40,16 @@ const dom={DOMParser,XMLSerializer};
 const main='word/document.xml';
 function read(data:ArrayBuffer){
   if(data.byteLength>10*1024*1024) throw Error('Dung lượng mẫu tối đa 10 MB.');
-  const zip=new PizZip(data);
+  const head=new Uint8Array(data,0,Math.min(4,data.byteLength));
+  if(head.length===4 && head[0]===0xd0 && head[1]===0xcf && head[2]===0x11 && head[3]===0xe0){
+    throw Error('Đây là tệp Word .doc định dạng cũ. Vui lòng lưu lại sang .docx trước khi tải lên.');
+  }
+  let zip:PizZip;
+  try{
+    zip=new PizZip(data);
+  }catch{
+    throw Error('Tệp không phải mẫu Word DOCX hợp lệ.');
+  }
   const file=zip.file(main);
   if(!file || !zip.file('[Content_Types].xml')) throw Error('Tệp không phải mẫu Word DOCX.');
   const result=detectSlots(file.asText(),dom);

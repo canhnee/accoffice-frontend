@@ -3,9 +3,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Download, Eye, FileText, Folder, Pencil, Trash2 } from 'lucide-react';
 import { apiFetch, type Profile } from '@/shared/api/httpClient';
-import { foldVietnamese } from '@/shared/utils/format';
 import { BankSelect } from './BankSelect';
-import { folderPaths, previewType, readFile, sizeText, type Banks, type Item } from './library';
+import { previewType, readFile, sizeText, type Banks, type Item } from './library';
+
+type FilePage = { items: Item[]; totalElements: number; totalPages: number; totalSize: number; branchCount: number };
+const PAGE_SIZE = 20;
 
 function Preview({ file, close }: { file: Item; close: () => void }) {
   const [src, setSrc] = useState('');
@@ -36,28 +38,65 @@ export function Files({ mode, user, banks }: { mode: string; user: Profile; bank
   const restricted = mode === 'internal';
   const cache = useQueryClient();
   const [term, setTerm] = useState('');
+  const [debouncedTerm, setDebouncedTerm] = useState('');
   const [folder, setFolder] = useState('');
+  const [page, setPage] = useState(0);
   const [moving, setMoving] = useState(false);
   const [target, setTarget] = useState('');
   const [editing, setEditing] = useState<Item>();
   const [preview, setPreview] = useState<number>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const { data = [], isPending, isError, refetch } = useQuery({
-    queryKey: ['library-files', user.id, user.role, mode],
-    queryFn: async () => {
-      const sections = restricted ? ['phanmem','bieumau'] : [bank ? 'bieumau' : 'phanmem'];
-      const all = await Promise.all(sections.map(s => apiFetch<Item[]>('/files?section=' + s)));
-      return all.flat().filter(f => f.internal === restricted);
+
+  useEffect(() => {
+    const trimmed = term.trim();
+    if (!trimmed) {
+      setDebouncedTerm('');
+      return;
+    }
+    const id = setTimeout(() => setDebouncedTerm(trimmed), 1500);
+    return () => clearTimeout(id);
+  }, [term]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [mode, folder, debouncedTerm]);
+
+  const section = restricted ? 'all' : (bank ? 'bieumau' : 'phanmem');
+
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ['library-files', user.id, user.role, mode, folder, debouncedTerm, page],
+    queryFn: () => {
+      const qs = new URLSearchParams({
+        section,
+        internal: String(restricted),
+        page: String(page),
+        size: String(PAGE_SIZE),
+      });
+      if (folder) qs.set('folder', folder);
+      if (debouncedTerm) qs.set('q', debouncedTerm);
+      return apiFetch<FilePage>('/files/search?' + qs.toString());
     },
     staleTime: 0,
   });
-  const q = foldVietnamese(term);
+
+  const foldersQuery = useQuery({
+    queryKey: ['library-folders', user.id, user.role, mode],
+    queryFn: () => {
+      const qs = new URLSearchParams({ section, internal: String(restricted) });
+      return apiFetch<string[]>('/files/folders?' + qs.toString());
+    },
+    enabled: !bank,
+    staleTime: 0,
+  });
+
+  const shown = data?.items ?? [];
+  const totalElements = data?.totalElements ?? 0;
+  const totalPages = data?.totalPages ?? 0;
+  const totalSize = data?.totalSize ?? 0;
+  const branchSize = data?.branchCount ?? 0;
   const location = (f: Item) => f.section === 'bieumau'
     ? f.prefixPath + ' · ' + (banks[f.prefixPath] ?? 'Ngân hàng') : f.prefixPath || 'Thư mục gốc';
-  const shown = data.filter(f => (!folder || f.prefixPath === folder || f.prefixPath.startsWith(folder + '/'))
-    && foldVietnamese(f.name + ' ' + location(f)).includes(q));
-  const branchSize = data.filter(f => f.section === 'phanmem' && (f.prefixPath === folder || f.prefixPath.startsWith(folder + '/'))).length;
   const visible = shown.find(f => f.id === preview);
 
   async function action(fn: () => Promise<unknown>, refresh = true) {
@@ -66,7 +105,10 @@ export function Files({ mode, user, banks }: { mode: string; user: Profile; bank
       await fn();
       if (refresh) {
         setMoving(false); setEditing(undefined); setPreview(undefined); setFolder('');
-        await cache.invalidateQueries({ queryKey: ['library-files'] });
+        await Promise.all([
+          cache.invalidateQueries({ queryKey: ['library-files'] }),
+          cache.invalidateQueries({ queryKey: ['library-folders'] }),
+        ]);
       }
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
@@ -75,14 +117,20 @@ export function Files({ mode, user, banks }: { mode: string; user: Profile; bank
   return <section className="panel min-w-0 space-y-4 p-4 sm:p-6">
     <div className="flex flex-wrap items-end gap-3">
       <label className="field grow">Tìm kiếm
-        <input type="search" placeholder={bank ? 'Tên, mã ngân hàng hoặc tên biểu mẫu' : 'Tên tệp hoặc thư mục'} value={term} onChange={e => setTerm(e.target.value)} />
+        <input
+          type="search"
+          placeholder={bank ? 'Tên, mã ngân hàng hoặc tên biểu mẫu' : 'Tên tệp hoặc thư mục'}
+          value={term}
+          onChange={e => setTerm(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter') setDebouncedTerm(term.trim()); }}
+        />
       </label>
       {bank ? <div className="w-full min-w-0 sm:w-72">
         <BankSelect filter banks={banks} code={folder} change={setFolder} />
       </div> : <label className="field w-full sm:w-64">Thư mục
         <select value={folder} onChange={e => { setFolder(e.target.value); setMoving(false); }}>
           <option value="">Tất cả</option>
-          {folderPaths(data).map(f => <option value={f} key={f}>{f}</option>)}
+          {(foldersQuery.data ?? []).map(f => <option value={f} key={f}>{f}</option>)}
         </select>
       </label>}
       {admin && <Link className="btn primary" to="/library?tool=upload">Tải tệp lên</Link>}
@@ -90,7 +138,7 @@ export function Files({ mode, user, banks }: { mode: string; user: Profile; bank
     {isPending ? <p role="status">Đang tải danh sách…</p> : isError ?
       <button className="btn" onClick={() => refetch()}>Không tải được kho. Thử lại</button> : <>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
-        <span>{shown.length} tệp · {sizeText(shown.reduce((n, f) => n + f.size, 0))}</span>
+        <span>{totalElements} tệp · {sizeText(totalSize)}</span>
         <button className="underline" onClick={() => refetch()}>Làm mới</button>
       </div>
       {admin && !bank && folder && branchSize > 0 && (moving ?
@@ -146,6 +194,14 @@ export function Files({ mode, user, banks }: { mode: string; user: Profile; bank
           </div>
         </li>)}
       </ul>
+      {totalPages > 1 && (
+        <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
+          <span className="mr-auto text-slate-600">{totalElements} tệp</span>
+          <button type="button" className="btn" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Trước</button>
+          <span>{page + 1} / {totalPages}</span>
+          <button type="button" className="btn" disabled={page + 1 >= totalPages} onClick={() => setPage(p => p + 1)}>Sau</button>
+        </div>
+      )}
     </>}
   </section>;
 }

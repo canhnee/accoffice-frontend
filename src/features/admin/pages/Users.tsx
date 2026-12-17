@@ -80,7 +80,7 @@ export function Users({ accounts }: { accounts: Account[] }) {
 
   return <div className="space-y-4">
     <div className="flex flex-wrap justify-between gap-3">
-      <input className="control max-w-xs" aria-label="Tìm người dùng" placeholder="Tìm theo tên hoặc email" value={search} onChange={e => setSearch(e.target.value)} />
+      <input className="control max-w-xs" aria-label="Tìm theo tên đăng nhập, họ tên hoặc email" placeholder="Tìm theo tên đăng nhập, họ tên hoặc email" value={search} onChange={e => setSearch(e.target.value)} />
       <button className="btn primary" onClick={() => open('create')}><UserPlus size={16} />Thêm người dùng</button>
     </div>
     {message && <p role="status" className="text-sm text-emerald-800">{message}</p>}

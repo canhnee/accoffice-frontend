@@ -1,4 +1,4 @@
-import { apiFetch, BASE_URL, post, tokenKey } from '@/shared/api/httpClient';
+import { apiFetch, authFetch, post } from '@/shared/api/httpClient';
 
 export type Item = {
   id: number; name: string; prefixPath: string; section: string;
@@ -31,8 +31,8 @@ export function previewType(file: Item) {
 }
 
 export async function readFile(file: Item, preview: boolean) {
-  const res = await fetch(BASE_URL + '/files/' + file.id + '/content', {
-    headers: { Authorization: 'Bearer ' + sessionStorage.getItem(tokenKey) }, cache: 'no-store',
+  const res = await authFetch('/files/' + file.id + '/content', {
+    cache: 'no-store',
   });
   if (!res.ok) throw new Error(res.status === 403 ? 'Bạn không có quyền đọc tệp này.' : 'Không tải được tệp. Hãy làm mới danh sách.');
   const blob = await res.blob();

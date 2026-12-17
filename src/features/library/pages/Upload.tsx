@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useOutletContext } from 'react-router-dom';
 import { FolderPlus, UploadCloud } from 'lucide-react';
 import { apiFetch, type Profile } from '@/shared/api/httpClient';
-import { folderPaths, sizeText, upload, type Banks, type Item } from './library';
+import { sizeText, upload, type Banks } from './library';
 import { BankSelect } from './BankSelect';
 
 export function Upload({ banks }: { banks: Banks }) {
@@ -17,9 +17,8 @@ export function Upload({ banks }: { banks: Banks }) {
   const [creating, setCreating] = useState(false);
   const [newFolder, setNewFolder] = useState('');
   const folders = useQuery({
-    queryKey: ['library-files', user.id, user.role, 'destinations'],
-    queryFn: () => apiFetch<Item[]>('/files?section=phanmem'),
-    select: folderPaths,
+    queryKey: ['library-folders', user.id, user.role, 'destinations'],
+    queryFn: () => apiFetch<string[]>('/files/folders?section=phanmem'),
     enabled: !bank,
     staleTime: 0,
   });
@@ -74,7 +73,10 @@ export function Upload({ banks }: { banks: Banks }) {
       }
       controller.current = null;
       setBusy(false);
-      await cache.invalidateQueries({ queryKey: ['library-files'] });
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ['library-files'] }),
+        cache.invalidateQueries({ queryKey: ['library-folders'] }),
+      ]);
     }
   }
 

@@ -11,7 +11,8 @@ export function DocumentsPage() {
   const user = useOutletContext<Profile>();
   const [params] = useSearchParams();
   const key = params.get('tool') ?? 'word';
-  const tabs = workbenchFor(user).filter(t => t.deskId === 'documents');
+  const initialCategory = params.get('category') === 'CONTRACT' ? 'CONTRACT' : 'ALL';
+  const tabs = workbenchFor(user).filter(t => t.deskId === 'documents' && t.id !== 'doc-contract');
   const current = tabs.find(t => (t.path ?? '/documents') === (key === 'word' ? '/documents' : '/documents?tool=' + key));
   if (!current) return <p className="error">Bạn không có quyền mở mục này. <Link to="/documents">Về thư viện mẫu</Link></p>;
   return <div className="mx-auto max-w-6xl space-y-5">
@@ -23,6 +24,6 @@ export function DocumentsPage() {
         <t.icon size={16} />{t.name}
       </Link>)}
     </nav>
-    <Suspense fallback={<p>Đang mở biểu mẫu…</p>}><Workspace key={key} mode={key}/></Suspense>
+    <Suspense fallback={<p>Đang mở biểu mẫu…</p>}><Workspace key={`${key}-${initialCategory}`} mode={key} initialCategory={initialCategory}/></Suspense>
   </div>;
 }
