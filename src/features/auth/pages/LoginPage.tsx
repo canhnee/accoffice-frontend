@@ -290,18 +290,9 @@ export function LoginPage() {
             />
 
             <div className="border-b border-white/10 pb-4">
-              <p
-                className="text-[11px] font-semibold uppercase tracking-[0.22em] transition-colors duration-500"
-                style={{ color: lampOn ? `hsl(${activeHue} 80% 68%)` : '#64748b' }}
-              >
-                Không gian làm việc
-              </p>
-              <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">
+              <h1 className="text-2xl font-semibold tracking-tight text-white">
                 Đăng nhập hệ thống
               </h1>
-              <p className="mt-1 text-sm text-slate-400">
-                Sử dụng tài khoản nội bộ được cấp để truy cập
-              </p>
             </div>
 
             {displayError ? (
