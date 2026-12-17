@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
-import { Eye, EyeOff, Lock, LogIn, Power, User } from 'lucide-react';
+import { Eye, EyeOff, Lock, LogIn, User } from 'lucide-react';
 import { Navigate } from 'react-router-dom';
 import { getAccessToken, post, setSessionTokens } from '@/shared/api/httpClient';
 import { Brand } from '@/app/layouts/Brand';
@@ -249,20 +249,6 @@ export function LoginPage() {
               <circle cx="191" cy="222" r="4" fill={lampOn ? '#ffffff' : '#64748b'} />
             </g>
           </svg>
-
-          <button
-            type="button"
-            onClick={handlePullCord}
-            aria-label={lampOn ? 'Đổi màu hoặc tắt đèn' : 'Bật đèn'}
-            title={lampOn ? 'Đổi màu hoặc tắt đèn' : 'Bật đèn'}
-            className="mt-1 inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/5 transition hover:border-white/30 hover:bg-white/10"
-            style={{
-              borderColor: lampOn ? accentBorder : 'rgba(255,255,255,0.12)',
-              boxShadow: lampOn ? `0 0 14px -4px ${accent}` : 'none',
-            }}
-          >
-            <Power size={16} style={{ color: lampOn ? accent : '#64748b' }} />
-          </button>
         </div>
 
         {/* Right: Dark Glassmorphic Login Card */}
@@ -275,8 +261,9 @@ export function LoginPage() {
               boxShadow: lampOn
                 ? `0 25px 60px -15px rgba(0,0,0,0.8), 0 0 36px -10px hsla(${activeHue}, 90%, 55%, 0.24)`
                 : '0 20px 50px -15px rgba(0,0,0,0.7)',
-              opacity: lampOn ? 1 : 0.42,
-              transform: lampOn ? 'translateY(0) scale(1)' : 'translateY(6px) scale(0.985)',
+              opacity: lampOn ? 1 : 0.04,
+              pointerEvents: lampOn ? 'auto' : 'none',
+              transform: lampOn ? 'translateY(0) scale(1)' : 'translateY(8px) scale(0.97)',
             }}
           >
             {/* Status dot */}
