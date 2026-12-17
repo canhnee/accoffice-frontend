@@ -16,6 +16,7 @@ import {
   type TransferPreviewResponse,
 } from '@/features/personal-storage/personalStorageApi';
 import { sizeText } from '@/features/library/pages/library';
+import { StorageDonut } from '@/features/personal-storage/StorageDonut';
 import type { Account } from './Users';
 
 const GIB = 1024 * 1024 * 1024;
@@ -155,6 +156,53 @@ export function StorageAdmin({ accounts }: { accounts: Account[] }) {
 
         {overview.data && (
           <>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4">
+                <StorageDonut
+                  centerValue={sizeText(overview.data.totalUsedBytes)}
+                  centerSub={`/${sizeText(overview.data.totalQuotaBytes)}`}
+                  totalForPct={overview.data.totalQuotaBytes}
+                  subtitle="Tổng dung lượng kho cá nhân toàn hệ thống"
+                  segments={[
+                    { key: 'used', label: 'Đã sử dụng', bytes: overview.data.totalUsedBytes, color: '#2563eb' },
+                    { key: 'reserved', label: 'Đang giữ chỗ (upload)', bytes: overview.data.totalReservedBytes, color: '#f59e0b' },
+                    {
+                      key: 'free',
+                      label: 'Còn trống khả dụng',
+                      bytes: Math.max(0, overview.data.totalQuotaBytes - overview.data.totalUsedBytes - overview.data.totalReservedBytes),
+                      color: '#10b981',
+                    },
+                  ]}
+                />
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#1E3A5F]">Quản lý giới hạn mặc định</span>
+                  <span className="text-xs font-bold text-blue-700">{defaultGib || '0'} GiB</span>
+                </div>
+                <input
+                  type="range"
+                  min={1}
+                  max={50}
+                  step={1}
+                  value={Math.min(50, Math.max(1, Number(defaultGib) || 10))}
+                  onChange={(e) => setDefaultGib(e.target.value)}
+                  className="w-full accent-[#1E3A5F] cursor-pointer"
+                  aria-label="Thanh trượt giới hạn dung lượng mặc định"
+                />
+                <div className="flex justify-between text-[11px] text-slate-400">
+                  <span>1 GiB</span>
+                  <span>10 GiB</span>
+                  <span>25 GiB</span>
+                  <span>50 GiB</span>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Áp dụng làm hạn mức mặc định cho tài khoản mới hoặc tài khoản chưa đặt ngoại lệ. Không hiển thị tên/nội dung tệp riêng của nhân viên.
+                </p>
+              </div>
+            </div>
+
             <div className="text-xs text-slate-600 flex flex-wrap gap-4">
               <span>Tổng đã cấp: <strong>{sizeText(overview.data.totalQuotaBytes)}</strong></span>
               <span>Tổng đã dùng: <strong>{sizeText(overview.data.totalUsedBytes)}</strong></span>

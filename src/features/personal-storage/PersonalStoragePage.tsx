@@ -42,6 +42,7 @@ import {
 } from './personalStorageApi';
 import { sizeText, type Banks } from '@/features/library/pages/library';
 import { apiFetch } from '@/shared/api/httpClient';
+import { StorageDonut } from './StorageDonut';
 
 type SectionTab = 'docs' | 'drafts' | 'generated' | 'temp' | 'trash' | 'publications';
 
@@ -345,6 +346,9 @@ export function PersonalStoragePage() {
 
   const qData = quota.data;
   const usedPct = qData && qData.quotaBytes > 0 ? Math.min(100, Math.round((qData.usedBytes / qData.quotaBytes) * 100)) : 0;
+  const [cleanTemp, setCleanTemp] = useState(true);
+  const [cleanTrash, setCleanTrash] = useState(false);
+  const selectedCleanBytes = (qData ? (cleanTemp ? qData.breakdown.temp : 0) + (cleanTrash ? qData.breakdown.trash : 0) : 0);
 
   return (
     <div className="space-y-5">
@@ -375,12 +379,61 @@ export function PersonalStoragePage() {
           />
         </div>
         {qData && (
-          <div className="flex flex-wrap gap-3 text-xs text-slate-600">
-            <span>Tài liệu: <strong>{sizeText(qData.breakdown.docs)}</strong></span>
-            <span>Bản nháp DOC: <strong>{sizeText(qData.breakdown.drafts)}</strong></span>
-            <span>Tệp đã tạo: <strong>{sizeText(qData.breakdown.generated)}</strong></span>
-            <span>Tệp tạm (7 ngày): <strong>{sizeText(qData.breakdown.temp)}</strong></span>
-            <span>Thùng rác (30 ngày): <strong>{sizeText(qData.breakdown.trash)}</strong></span>
+          <div className="space-y-3 pt-1">
+            <StorageDonut
+              centerValue={sizeText(qData.usedBytes)}
+              centerSub={`${usedPct}% hạn mức`}
+              totalForPct={qData.usedBytes}
+              subtitle={`Còn trống ${sizeText(qData.remainingBytes)} / ${sizeText(qData.quotaBytes)}`}
+              segments={[
+                { key: 'docs', label: 'Tài liệu', bytes: qData.breakdown.docs, color: '#2563eb' },
+                { key: 'drafts', label: 'Bản nháp DOC', bytes: qData.breakdown.drafts, color: '#7c3aed' },
+                { key: 'generated', label: 'Tệp đã tạo', bytes: qData.breakdown.generated, color: '#0ea5e9' },
+                {
+                  key: 'temp',
+                  label: 'Tệp tạm (7 ngày)',
+                  bytes: qData.breakdown.temp,
+                  color: '#f59e0b',
+                  cleanable: true,
+                  checked: cleanTemp,
+                  onToggle: () => setCleanTemp((v) => !v),
+                },
+                {
+                  key: 'trash',
+                  label: 'Thùng rác (30 ngày)',
+                  bytes: qData.breakdown.trash,
+                  color: '#ef4444',
+                  cleanable: true,
+                  checked: cleanTrash,
+                  onToggle: () => setCleanTrash((v) => !v),
+                },
+              ]}
+            />
+            {(qData.breakdown.temp > 0 || qData.breakdown.trash > 0) && (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {cleanTemp && qData.breakdown.temp > 0 && (
+                  <button
+                    type="button"
+                    className="btn primary text-xs"
+                    onClick={() => handleOpenCleanupPreview('TEMPORARY')}
+                  >
+                    Dọn tệp tạm ({sizeText(qData.breakdown.temp)})
+                  </button>
+                )}
+                {cleanTrash && qData.breakdown.trash > 0 && (
+                  <button
+                    type="button"
+                    className="btn text-xs text-rose-700"
+                    onClick={() => handleOpenCleanupPreview('TRASH')}
+                  >
+                    Dọn thùng rác ({sizeText(qData.breakdown.trash)})
+                  </button>
+                )}
+                {selectedCleanBytes === 0 && (
+                  <span className="text-[11px] text-slate-400">Tích chọn Tệp tạm hoặc Thùng rác để dọn nhanh</span>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
