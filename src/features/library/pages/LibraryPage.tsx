@@ -9,6 +9,9 @@ import { Upload } from './Upload';
 import type { Banks } from './library';
 
 const Guides = lazy(() => import('./Guides'));
+const PersonalStoragePage = lazy(() =>
+  import('@/features/personal-storage/PersonalStoragePage').then((m) => ({ default: m.PersonalStoragePage }))
+);
 
 export function LibraryPage() {
   const user = useOutletContext<Profile>();
@@ -16,7 +19,7 @@ export function LibraryPage() {
   const key = params.get('tool') ?? 'files';
   const tabs = workbenchFor(user).filter(t => t.deskId === 'library');
   const current = tabs.find(t => (t.path ?? '/library') === (key === 'files' ? '/library' : '/library?tool=' + key));
-  const banks = useQuery({ queryKey: ['banks'], queryFn: () => apiFetch<Banks>('/files/banks'), enabled: key !== 'guides' });
+  const banks = useQuery({ queryKey: ['banks'], queryFn: () => apiFetch<Banks>('/files/banks'), enabled: key !== 'guides' && key !== 'personal' });
   if (!current) return <p className="error">Bạn không có quyền mở mục này. <Link to="/library">Về kho</Link></p>;
   return <div className="mx-auto max-w-6xl space-y-5">
     <Link to="/" className="inline-flex items-center gap-1 text-xs font-medium text-[#1E3A5F]"><ArrowLeft size={14} />Tổng quan</Link>
@@ -27,8 +30,9 @@ export function LibraryPage() {
         <t.icon size={16} />{t.id === 'lib-minio' ? 'Kho tệp' : t.name}
       </Link>)}
     </nav>
-    {banks.isError && key !== 'guides' && <button className="btn" onClick={() => banks.refetch()}>Chưa có danh mục ngân hàng. Thử lại</button>}
+    {banks.isError && key !== 'guides' && key !== 'personal' && <button className="btn" onClick={() => banks.refetch()}>Chưa có danh mục ngân hàng. Thử lại</button>}
     {key === 'guides' ? <Suspense fallback={<p>Đang mở hướng dẫn…</p>}><Guides admin={user.role === 'ADMIN'} /></Suspense> :
+      key === 'personal' ? <Suspense fallback={<p>Đang mở Tệp của tôi…</p>}><PersonalStoragePage /></Suspense> :
       key === 'upload' ? <Upload banks={banks.data ?? {}} /> :
       <Files user={user} mode={key} banks={banks.data ?? {}} />}
   </div>;

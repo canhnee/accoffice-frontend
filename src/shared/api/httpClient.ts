@@ -6,13 +6,27 @@ const AUTH_BROADCAST_KEY = 'accoffice_auth_broadcast';
 
 export type Profile = { id: number; username: string; fullName: string; role: 'USER' | 'ADMIN' };
 
-export type SessionBroadcastEvent = {
-  type: 'LOGOUT';
-  sessionId: string | null;
-  userId?: number;
-  all?: boolean;
-  ts: number;
-};
+export type SessionBroadcastEvent =
+  | {
+      type: 'LOGOUT';
+      sessionId: string | null;
+      userId?: number;
+      all?: boolean;
+      ts: number;
+    }
+  | {
+      type: 'REFRESHED';
+      oldSessionId: string | null;
+      accessToken: string;
+      refreshToken?: string | null;
+      ts: number;
+    }
+  | {
+      type: 'REQUEST_TOKENS';
+      sessionId: string | null;
+      failedAccessToken?: string | null;
+      ts: number;
+    };
 
 export class SessionStaleError extends Error {
   constructor() {
@@ -65,6 +79,12 @@ export function getCurrentSessionId(): string | null {
 
 export function getSessionEpoch(): number {
   return sessionEpoch;
+}
+
+export function assertSessionEpoch(expectedEpoch: number) {
+  if (expectedEpoch !== sessionEpoch) {
+    throw new SessionStaleError();
+  }
 }
 
 export function setSessionTokens(accessToken: string, refreshToken?: string | null, isNewLogin = false) {
@@ -120,6 +140,27 @@ export function broadcastLogout(payload: { sessionId: string | null; userId?: nu
   } catch { /* ignore */ }
 }
 
+export function broadcastRefreshed(payload: {
+  oldSessionId: string | null;
+  accessToken: string;
+  refreshToken?: string | null;
+}) {
+  const event: SessionBroadcastEvent = {
+    type: 'REFRESHED',
+    oldSessionId: payload.oldSessionId,
+    accessToken: payload.accessToken,
+    refreshToken: payload.refreshToken,
+    ts: Date.now(),
+  };
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel(AUTH_CHANNEL);
+      ch.postMessage(event);
+      ch.close();
+    }
+  } catch { /* ignore */ }
+}
+
 export function shouldReactToLogoutBroadcast(
   event: SessionBroadcastEvent,
   currentSessionId: string | null,
@@ -131,6 +172,84 @@ export function shouldReactToLogoutBroadcast(
   return false;
 }
 
+export function applyRefreshedBroadcast(event: SessionBroadcastEvent): boolean {
+  if (event.type !== 'REFRESHED') return false;
+  const curSid = getCurrentSessionId();
+  if (!event.oldSessionId || !curSid || event.oldSessionId !== curSid) return false;
+  if (getAccessToken() === event.accessToken) return false;
+  setSessionTokens(event.accessToken, event.refreshToken, false);
+  return true;
+}
+
+function handleChannelMessage(ev: SessionBroadcastEvent) {
+  if (ev.type === 'REFRESHED') {
+    applyRefreshedBroadcast(ev);
+  } else if (ev.type === 'REQUEST_TOKENS' && ev.sessionId && ev.sessionId === getCurrentSessionId()) {
+    const curAccess = getAccessToken();
+    const curRefresh = getRefreshToken();
+    if (curAccess && curAccess !== ev.failedAccessToken) {
+      broadcastRefreshed({
+        oldSessionId: ev.sessionId,
+        accessToken: curAccess,
+        refreshToken: curRefresh,
+      });
+    }
+  }
+}
+
+// Keep an early module-level listener in browser tabs so sibling token sync works before AppShell mounts
+if (typeof document !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
+  try {
+    const globalChannel = new BroadcastChannel(AUTH_CHANNEL);
+    globalChannel.onmessage = (msg) => {
+      if (msg?.data && typeof msg.data === 'object') {
+        handleChannelMessage(msg.data as SessionBroadcastEvent);
+      }
+    };
+  } catch { /* ignore */ }
+}
+
+async function requestTokensFromSiblings(sessionId: string | null, failedAccessToken?: string | null): Promise<string | null> {
+  if (!sessionId || typeof document === 'undefined' || typeof BroadcastChannel === 'undefined') return null;
+  return new Promise((resolve) => {
+    let settled = false;
+    let ch: BroadcastChannel | null = null;
+    const finish = (tok: string | null) => {
+      if (settled) return;
+      settled = true;
+      try { ch?.close(); } catch { /* ignore */ }
+      resolve(tok);
+    };
+    try {
+      ch = new BroadcastChannel(AUTH_CHANNEL);
+      ch.onmessage = (msg) => {
+        const ev = msg?.data as SessionBroadcastEvent | undefined;
+        if (ev?.type === 'REFRESHED' && ev.oldSessionId === sessionId && ev.accessToken !== failedAccessToken) {
+          applyRefreshedBroadcast(ev);
+          finish(ev.accessToken);
+        }
+      };
+      ch.postMessage({
+        type: 'REQUEST_TOKENS',
+        sessionId,
+        failedAccessToken: failedAccessToken ?? null,
+        ts: Date.now(),
+      } satisfies SessionBroadcastEvent);
+      setTimeout(() => finish(null), 250);
+    } catch {
+      finish(null);
+    }
+  });
+}
+
+async function withCrossTabLock<T>(sessionId: string | null, fn: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? (navigator as { locks?: { request: <R>(name: string, cb: () => Promise<R>) => Promise<R> } }).locks : undefined;
+  if (sessionId && locks && typeof locks.request === 'function') {
+    return locks.request('accoffice_refresh_' + sessionId, fn);
+  }
+  return fn();
+}
+
 export function subscribeSessionEvents(onEvent: (event: SessionBroadcastEvent) => void): () => void {
   let ch: BroadcastChannel | null = null;
   try {
@@ -138,7 +257,9 @@ export function subscribeSessionEvents(onEvent: (event: SessionBroadcastEvent) =
       ch = new BroadcastChannel(AUTH_CHANNEL);
       ch.onmessage = (msg) => {
         if (msg?.data && typeof msg.data === 'object') {
-          onEvent(msg.data as SessionBroadcastEvent);
+          const ev = msg.data as SessionBroadcastEvent;
+          handleChannelMessage(ev);
+          onEvent(ev);
         }
       };
     }
@@ -175,11 +296,17 @@ export async function refreshAccessToken(
   }
 
   refreshEpoch = expectedEpoch;
-  const currentPromise = (async () => {
+  const currentPromise = withCrossTabLock(expectedSessionId, async () => {
     if (expectedEpoch !== sessionEpoch) return null;
     const latestAccess = getAccessToken();
     if (failedAccessToken && latestAccess && latestAccess !== failedAccessToken) {
       return expectedEpoch === sessionEpoch ? latestAccess : null;
+    }
+
+    const siblingToken = await requestTokensFromSiblings(expectedSessionId, failedAccessToken ?? latestAccess);
+    if (expectedEpoch !== sessionEpoch) return null;
+    if (siblingToken) {
+      return siblingToken;
     }
 
     const usedRefreshToken = getRefreshToken();
@@ -203,12 +330,17 @@ export async function refreshAccessToken(
       if (!res.ok || !json?.ok || !json?.data?.accessToken) {
         return null;
       }
-      setSessionTokens(json.data.accessToken, json.data.refreshToken);
+      setSessionTokens(json.data.accessToken, json.data.refreshToken, false);
+      broadcastRefreshed({
+        oldSessionId: expectedSessionId,
+        accessToken: json.data.accessToken,
+        refreshToken: json.data.refreshToken,
+      });
       return json.data.accessToken as string;
     } catch {
       return null;
     }
-  })().finally(() => {
+  }).finally(() => {
     if (refreshPromise === currentPromise) {
       refreshPromise = null;
       refreshEpoch = -1;
@@ -262,6 +394,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const hadToken = !!getAccessToken();
   const res = await authFetch(path, init);
   const json = await res.json().catch(() => null);
+  assertSessionEpoch(startEpoch);
   if (!res.ok || !json?.ok) {
     if (
       res.status === 401 &&
@@ -275,6 +408,22 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     throw new Error(json?.message ?? (res.status === 403 ? 'Bạn không có quyền thực hiện thao tác này.' : 'Yêu cầu thất bại (' + res.status + ').'));
   }
   return json.data as T;
+}
+
+export async function authFetchBlob(path: string, init: RequestInit = {}): Promise<{ res: Response; blob: Blob }> {
+  const startEpoch = sessionEpoch;
+  const res = await authFetch(path, init);
+  const blob = await res.blob();
+  assertSessionEpoch(startEpoch);
+  return { res, blob };
+}
+
+export async function authFetchArrayBuffer(path: string, init: RequestInit = {}): Promise<{ res: Response; buffer: ArrayBuffer }> {
+  const startEpoch = sessionEpoch;
+  const res = await authFetch(path, init);
+  const buffer = await res.arrayBuffer();
+  assertSessionEpoch(startEpoch);
+  return { res, buffer };
 }
 
 export function endSession(message = '') {

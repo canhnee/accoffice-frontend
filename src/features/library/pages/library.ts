@@ -1,4 +1,4 @@
-import { apiFetch, authFetch, post } from '@/shared/api/httpClient';
+import { apiFetch, authFetchBlob, post } from '@/shared/api/httpClient';
 
 export type Item = {
   id: number; name: string; prefixPath: string; section: string;
@@ -31,11 +31,10 @@ export function previewType(file: Item) {
 }
 
 export async function readFile(file: Item, preview: boolean) {
-  const res = await authFetch('/files/' + file.id + '/content', {
+  const { res, blob } = await authFetchBlob('/files/' + file.id + '/content', {
     cache: 'no-store',
   });
   if (!res.ok) throw new Error(res.status === 403 ? 'Bạn không có quyền đọc tệp này.' : 'Không tải được tệp. Hãy làm mới danh sách.');
-  const blob = await res.blob();
   const url = URL.createObjectURL(blob.slice(0, blob.size, preview ? previewType(file) : 'application/octet-stream'));
   if (preview) return url;
   const link = document.createElement('a');

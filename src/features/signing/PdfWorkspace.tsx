@@ -19,6 +19,7 @@ import {
   Pencil,
   Printer,
   Trash2,
+  Upload,
   UploadCloud,
   X,
 } from 'lucide-react';
@@ -35,6 +36,7 @@ import {
   type CompressPreset,
 } from '@/engines/pdf/pdfTools';
 import { RadialPdfWheel } from './RadialPdfWheel';
+import { SaveToPersonalModal } from '@/features/personal-storage/SaveToPersonalModal';
 import {
   clearSigningHistory,
   deleteSigningHistoryItem,
@@ -83,6 +85,34 @@ function buildOutputFilename(stem: string, ext: string, fallbackStem: string) {
     .trim();
   const finalStem = cleanStem || fallbackStem;
   return `${finalStem}${ext}`;
+}
+
+function SaveToPersonalButton({
+  blob,
+  filename,
+  onLocalDownload,
+}: {
+  blob: Blob;
+  filename: string;
+  onLocalDownload: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="btn inline-flex items-center gap-1.5" onClick={() => setOpen(true)}>
+        <Upload size={14} />
+        Lưu vào Tệp của tôi
+      </button>
+      <SaveToPersonalModal
+        open={open}
+        onClose={() => setOpen(false)}
+        blob={blob}
+        defaultFileName={filename}
+        sourceModule="SIGN"
+        onLocalDownload={onLocalDownload}
+      />
+    </>
+  );
 }
 
 function FilenameField({
@@ -627,10 +657,17 @@ function MergePdfPanel({
           {busy ? 'Đang ghép PDF…' : `Ghép ${files.length} tệp PDF`}
         </button>
         {result && (
-          <button type="button" className="btn" onClick={handleDownload}>
-            <Download size={15} />
-            Tải về ({result.pageCount} trang · {formatBytes(result.blob.size)})
-          </button>
+          <>
+            <button type="button" className="btn" onClick={handleDownload}>
+              <Download size={15} />
+              Tải về ({result.pageCount} trang · {formatBytes(result.blob.size)})
+            </button>
+            <SaveToPersonalButton
+              blob={result.blob}
+              filename={buildOutputFilename(outputStem, '.pdf', 'ghep-tai-lieu')}
+              onLocalDownload={handleDownload}
+            />
+          </>
         )}
       </div>
 
@@ -793,6 +830,13 @@ function PdfToPngPanel({
           <FileImage size={15} />
           {busy ? 'Đang xử lý…' : 'Chuyển sang PNG'}
         </button>
+        {pages.length === 1 && (
+          <SaveToPersonalButton
+            blob={pages[0].blob}
+            filename={buildOutputFilename(outputStem, '.png', 'trang-pdf')}
+            onLocalDownload={() => handleDownloadPage(pages[0])}
+          />
+        )}
         {pages.length > 1 && (
           <button type="button" className="btn" onClick={() => void handleDownloadZip()}>
             <FileArchive size={15} />
@@ -949,10 +993,17 @@ function ImagesToPdfPanel({
           {busy ? 'Đang tạo PDF…' : `Tạo PDF A4 (${files.length} ảnh)`}
         </button>
         {result && (
-          <button type="button" className="btn" onClick={handleDownload}>
-            <Download size={15} />
-            Tải PDF ({result.pageCount} trang · {formatBytes(result.blob.size)})
-          </button>
+          <>
+            <button type="button" className="btn" onClick={handleDownload}>
+              <Download size={15} />
+              Tải PDF ({result.pageCount} trang · {formatBytes(result.blob.size)})
+            </button>
+            <SaveToPersonalButton
+              blob={result.blob}
+              filename={buildOutputFilename(outputStem, '.pdf', 'anh-sang-pdf-a4')}
+              onLocalDownload={handleDownload}
+            />
+          </>
         )}
       </div>
     </div>
@@ -1109,14 +1160,21 @@ function CompressPdfPanel({
               Tệp gốc đã được tối ưu sẵn nên bản nén không nhỏ hơn. Bạn nên giữ nguyên tệp gốc thay vì tải bản nén.
             </p>
           ) : (
-            <button
-              type="button"
-              className="btn primary"
-              onClick={handleDownload}
-            >
-              <Download size={15} />
-              Tải bản đã nén ({formatBytes(result.compressedSize)})
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn primary"
+                onClick={handleDownload}
+              >
+                <Download size={15} />
+                Tải bản đã nén ({formatBytes(result.compressedSize)})
+              </button>
+              <SaveToPersonalButton
+                blob={result.blob}
+                filename={buildOutputFilename(outputStem, '.pdf', `${stripExtension(file?.name ?? 'tai-lieu', '.pdf') || 'tai-lieu'}-nen`)}
+                onLocalDownload={handleDownload}
+              />
+            </div>
           )}
         </div>
       )}

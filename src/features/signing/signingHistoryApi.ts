@@ -1,4 +1,4 @@
-import { apiFetch, authFetch, endSession, getAccessToken } from '@/shared/api/httpClient';
+import { apiFetch, authFetchBlob, endSession, getAccessToken } from '@/shared/api/httpClient';
 import { triggerDownload } from '@/engines/pdf/pdfTools';
 
 export type SigningHistoryItem = {
@@ -44,16 +44,14 @@ export function renameSigningHistory(id: number, filename: string) {
 
 export async function downloadSigningHistoryFile(id: number, filename: string) {
   const hadToken = !!getAccessToken();
-  const res = await authFetch(`/signing/history/${id}/content?filename=${encodeURIComponent(filename)}`);
+  const { res, blob } = await authFetchBlob(`/signing/history/${id}/content?filename=${encodeURIComponent(filename)}`);
   if (res.status === 401 && hadToken) {
     endSession('Phiên đã hết hạn. Vui lòng đăng nhập lại.');
     throw new Error('Phiên đã hết hạn.');
   }
   if (!res.ok) {
-    const json = await res.json().catch(() => null);
-    throw new Error(json?.message ?? `Không tải được tệp (${res.status}).`);
+    throw new Error(`Không tải được tệp (${res.status}).`);
   }
-  const blob = await res.blob();
   triggerDownload(blob, filename);
 }
 

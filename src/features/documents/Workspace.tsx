@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, FileSpreadsheet, FileText, Plus, Search, Trash2, Upload } from 'lucide-react';
-import { apiFetch, authFetch, endSession, getAccessToken } from '@/shared/api/httpClient';
+import { Building2, FileSpreadsheet, FileText, Plus, Save, Search, Trash2, Upload } from 'lucide-react';
+import { apiFetch, authFetchArrayBuffer, endSession, getAccessToken } from '@/shared/api/httpClient';
+import { loadDocDraft, saveDocDraft } from '@/features/personal-storage/personalStorageApi';
 import { MoneyInput } from '@/shared/components/MoneyInput';
 import { foldVietnamese, formatVnd } from '@/shared/utils/format';
 import { Preview } from './Preview';
@@ -26,14 +28,14 @@ type BusinessMst = { mst: string; name: string; address: string; status: string;
 
 async function fetchBinary(path: string): Promise<ArrayBuffer> {
   const hadToken = !!getAccessToken();
-  const res = await authFetch(path);
+  const { res, buffer } = await authFetchArrayBuffer(path);
   if (res.status === 401 && hadToken) {
     endSession('Phiên đã hết hạn. Vui lòng đăng nhập lại.');
   }
   if (!res.ok) {
     throw new Error('Không tải được tệp mẫu gốc (' + res.status + ').');
   }
-  return res.arrayBuffer();
+  return buffer;
 }
 
 function matchMstField(field: { key: string; label: string }, biz: BusinessMst): string | null {
@@ -343,6 +345,12 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
   const [rows, setRows] = useState<Line[]>([{ ...blank }]);
   const [previewBlob, setPreviewBlob] = useState<Blob | null>(null);
   const [error, setError] = useState('');
+  const [searchParams] = useSearchParams();
+  const [draftId, setDraftId] = useState<number | null>(null);
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [draftNotice, setDraftNotice] = useState('');
+  const [draftWarning, setDraftWarning] = useState('');
+  const loadedDraftParam = useRef<string | null>(null);
 
   const templates = templatesQuery.data ?? [];
   const providers = useMemo(() => {
@@ -370,6 +378,74 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
       : (entities[Number(entityIndex)] ?? customEntity);
 
   const totalAmount = rows.reduce((sum, r) => sum + amount(r), 0);
+
+  useEffect(() => {
+    const dp = searchParams.get('draftId');
+    if (!dp || loadedDraftParam.current === dp || !templatesQuery.isSuccess) return;
+    loadedDraftParam.current = dp;
+    const id = Number(dp);
+    if (!Number.isFinite(id)) return;
+    loadDocDraft<{
+      templateId?: number;
+      templateName?: string;
+      entityIndex?: string;
+      customEntity?: Entity;
+      values?: Values;
+      rows?: Line[];
+    }>(id)
+      .then(async (data) => {
+        setDraftId(id);
+        if (data.values) setValues(data.values);
+        if (Array.isArray(data.rows) && data.rows.length > 0) setRows(data.rows);
+        if (data.entityIndex !== undefined) setEntityIndex(data.entityIndex);
+        if (data.customEntity) setCustomEntity(data.customEntity);
+        const tpl = templates.find((t) => t.id === data.templateId);
+        if (tpl) {
+          setSelectedId(tpl.id);
+          if (!bufferCache[tpl.id]) {
+            const buf = await fetchBinary(`/templates/${tpl.id}/original`);
+            setBufferCache((prev) => ({ ...prev, [tpl.id]: buf }));
+          }
+          setDraftNotice(`Đã mở bản nháp #${id} (${tpl.name}).`);
+        } else {
+          setDraftWarning(
+            `Mẫu gốc "${data.templateName ?? '#' + data.templateId}" không còn trên hệ thống (đã bị rút). Dữ liệu và giá lúc lưu vẫn được giữ nguyên — hãy chọn mẫu khác bên trái nếu muốn xuất lại.`
+          );
+        }
+      })
+      .catch((e) => {
+        setError(e instanceof Error ? e.message : 'Không mở được bản nháp.');
+      });
+  }, [searchParams, templatesQuery.isSuccess, templates]);
+
+  async function handleSaveDraft() {
+    if (!activeTemplate) return;
+    setError('');
+    setDraftNotice('');
+    setDraftBusy(true);
+    try {
+      const saved = await saveDocDraft({
+        id: draftId,
+        templateId: activeTemplate.id,
+        title: activeTemplate.name,
+        payload: {
+          templateId: activeTemplate.id,
+          templateName: activeTemplate.name,
+          entityIndex,
+          customEntity,
+          values,
+          rows,
+          savedAt: new Date().toISOString(),
+        },
+      });
+      setDraftId(saved.id);
+      setDraftNotice(`Đã lưu bản nháp "${saved.name}" vào Tệp của tôi.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không lưu được bản nháp.');
+    } finally {
+      setDraftBusy(false);
+    }
+  }
 
   async function selectTemplate(tpl: Template) {
     setError('');
@@ -568,6 +644,17 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
       </aside>
 
       <section className="panel space-y-5 p-5 sm:p-6">
+        {draftWarning && (
+          <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+            {draftWarning}
+          </div>
+        )}
+        {draftNotice && (
+          <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+            <span>{draftNotice}</span>
+            <Link to="/library?tool=personal" className="font-semibold underline text-[#1E3A5F]">Mở Tệp của tôi</Link>
+          </div>
+        )}
         {!activeTemplate ? (
           <div className="flex min-h-[260px] flex-col items-center justify-center gap-2 text-center text-slate-500">
             <FileText size={28} className="text-slate-400" />
@@ -583,14 +670,25 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
                   {activeTemplate.category === 'CONTRACT' ? 'Hợp đồng bảng giá' : 'Phiếu yêu cầu'} · {activeTemplate.provider || 'Chung'}
                 </p>
               </div>
-              <button
-                type="button"
-                className="btn primary"
-                disabled={!activeBuffer || loadingId !== null}
-                onClick={handleRender}
-              >
-                {loadingId !== null ? 'Đang tải mẫu…' : 'Xem trước & Xuất'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className="btn inline-flex items-center gap-1.5"
+                  disabled={draftBusy}
+                  onClick={() => void handleSaveDraft()}
+                >
+                  <Save size={14} />
+                  {draftBusy ? 'Đang lưu nháp…' : 'Lưu nháp'}
+                </button>
+                <button
+                  type="button"
+                  className="btn primary"
+                  disabled={!activeBuffer || loadingId !== null}
+                  onClick={handleRender}
+                >
+                  {loadingId !== null ? 'Đang tải mẫu…' : 'Xem trước & Xuất'}
+                </button>
+              </div>
             </div>
 
             {error && <p role="alert" className="error">{error}</p>}

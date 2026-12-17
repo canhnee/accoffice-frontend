@@ -178,3 +178,92 @@ test('Cross-tab logout matches cloned tab by sessionId or logout-all by userId, 
   assert.equal(client.shouldReactToLogoutBroadcast(evtAll, 'sess-b', 1), true);
   assert.equal(client.shouldReactToLogoutBroadcast(evtAll, 'sess-c', 2), false);
 });
+
+test('200 response with late JSON body after user switch throws SessionStaleError', async () => {
+  client.clearSessionTokens();
+  const tokenA = makeJwt('sess-a', '1');
+  const tokenB = makeJwt('sess-b', '2');
+  client.setSessionTokens(tokenA, 'ref-a', true);
+
+  let releaseJson;
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    async json() {
+      await new Promise(r => { releaseJson = r; });
+      return { ok: true, data: { id: 1, username: 'userA' } };
+    },
+  });
+
+  const mePromise = client.apiFetch('/auth/me');
+  await new Promise(r => setTimeout(r, 10));
+
+  // Switch to user B while res.json() is still pending
+  client.setSessionTokens(tokenB, 'ref-b', true);
+  releaseJson();
+
+  await assert.rejects(mePromise, (err) => err instanceof client.SessionStaleError);
+  assert.equal(client.getAccessToken(), tokenB);
+});
+
+test('Cloned tabs sharing jti coordinate refresh via lock + broadcast, independent tab isolated', async () => {
+  client.clearSessionTokens();
+  const token1 = makeJwt('shared-jti', '1');
+  const token2 = makeJwt('shared-jti', '1') + '_v2';
+  client.setSessionTokens(token1, 'ref-1', true);
+
+  let lockCalls = 0;
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      locks: {
+        async request(_name, cb) {
+          lockCalls++;
+          return cb();
+        },
+      },
+    },
+  });
+
+  let refreshCount = 0;
+  globalThis.fetch = async (url) => {
+    if (url.endsWith('/auth/refresh')) {
+      refreshCount++;
+      return new Response(JSON.stringify({
+        ok: true,
+        data: { accessToken: token2, refreshToken: 'ref-2' },
+      }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+
+  // Tab 1 refreshes
+  const t1 = await client.refreshAccessToken(token1);
+  assert.equal(t1, token2);
+  assert.equal(refreshCount, 1);
+  assert.equal(lockCalls, 1);
+
+  // Tab 2 (simulated cloned tab still holding old failed token1, then receiving REFRESHED broadcast)
+  const applied = client.applyRefreshedBroadcast({
+    type: 'REFRESHED',
+    oldSessionId: 'shared-jti',
+    accessToken: token2,
+    refreshToken: 'ref-2',
+    ts: Date.now(),
+  });
+  // Since same storage in unit test already has token2, applyRefreshedBroadcast returns false (no redundant write)
+  assert.equal(applied, false);
+
+  // Independent tab with different jti ignores broadcast for shared-jti
+  const otherToken = makeJwt('other-jti', '2');
+  client.setSessionTokens(otherToken, 'ref-other', true);
+  const appliedOther = client.applyRefreshedBroadcast({
+    type: 'REFRESHED',
+    oldSessionId: 'shared-jti',
+    accessToken: token2,
+    refreshToken: 'ref-2',
+    ts: Date.now(),
+  });
+  assert.equal(appliedOther, false);
+  assert.equal(client.getAccessToken(), otherToken);
+});

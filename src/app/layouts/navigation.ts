@@ -88,6 +88,7 @@ export const WORKBENCH_TOOLS: WorkbenchTool[] = [
   { id: 'lib-bank', path: '/library?tool=bank', deskId: 'library', code: 'LIB-003', name: 'Biểu mẫu ngân hàng', desc: 'Tìm hồ sơ đăng ký nộp thuế điện tử theo ngân hàng.', status: 'live', statusLabel: 'Theo kho', icon: Landmark, group: 'lib', keywords: 'ngan hang bieu mau' },
   { id: 'lib-private', path: '/library?tool=internal', adminOnly: true, deskId: 'library', code: 'LIB-004', name: 'Tài liệu nội bộ', desc: 'Quản lý tệp chỉ dành cho Admin.', status: 'live', statusLabel: 'Admin', icon: ShieldCheck, group: 'lib', keywords: 'noi bo' },
   { id: 'lib-kb', path: '/library?tool=guides', deskId: 'library', code: 'LIB-005', name: 'Hướng dẫn', desc: 'Tìm và đọc hướng dẫn kỹ thuật.', status: 'live', statusLabel: 'Sẵn sàng', icon: BookOpen, group: 'lib', keywords: 'huong dan markdown bai viet' },
+  { id: 'lib-personal', path: '/library?tool=personal', deskId: 'library', code: 'LIB-006', name: 'Tệp của tôi', desc: 'Kho tài liệu riêng, bản nháp, tệp tạm và thùng rác cá nhân.', status: 'live', statusLabel: 'Cá nhân', icon: FolderOpen, group: 'lib', keywords: 'tep cua toi ca nhan ban nhap thung rac quota' },
 ];
 
 const tools = [
