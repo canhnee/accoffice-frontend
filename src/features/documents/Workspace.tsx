@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, FileSpreadsheet, FileText, Plus, Save, Search, Trash2, Upload } from 'lucide-react';
+import { Building2, Copy, FileSpreadsheet, FileText, Plus, Save, Search, Sparkles, Trash2, Upload } from 'lucide-react';
 import { apiFetch, authFetchArrayBuffer, endSession, getAccessToken } from '@/shared/api/httpClient';
 import { loadDocDraft, saveDocDraft } from '@/features/personal-storage/personalStorageApi';
 import { MoneyInput } from '@/shared/components/MoneyInput';
@@ -25,6 +25,18 @@ import {
 type SuggestedField = ReturnType<typeof suggest>[number];
 type PackageItem = { label: string; price: number };
 type BusinessMst = { mst: string; name: string; address: string; status: string; shortName: string };
+type DkkdData = {
+  mst: string;
+  companyName: string;
+  address: string;
+  representative: string;
+  position: string;
+  idNumber: string;
+  issueDate: string;
+  issuePlace: string;
+  phone: string;
+  email: string;
+};
 
 async function fetchBinary(path: string): Promise<ArrayBuffer> {
   const hadToken = !!getAccessToken();
@@ -45,6 +57,23 @@ function matchMstField(field: { key: string; label: string }, biz: BusinessMst):
   if (/viet tat|short/.test(target)) return biz.shortName || biz.name;
   if (/ten.*(cong ty|doanh nghiep|don vi|khach hang|ben b|doi tac)|company|ten_dn|ten_cty/.test(target)) {
     return biz.name;
+  }
+  return null;
+}
+
+function matchDkkdField(field: { key: string; label: string }, data: DkkdData): string | null {
+  const target = foldVietnamese(field.key + ' ' + field.label);
+  if (/\bmst\b|ma so thue|tax.?code/.test(target)) return data.mst || null;
+  if (/nguoi dai dien|dai dien|giam doc|ho ten/.test(target)) return data.representative || null;
+  if (/chuc vu|position/.test(target)) return data.position || null;
+  if (/cccd|cmnd|ho chieu|so giay to|id_number/.test(target)) return data.idNumber || null;
+  if (/ngay cap/.test(target)) return data.issueDate || null;
+  if (/noi cap/.test(target)) return data.issuePlace || null;
+  if (/dien thoai|sdt|phone|tel/.test(target)) return data.phone || null;
+  if (/email|thu dien tu/.test(target)) return data.email || null;
+  if (/dia chi|address/.test(target)) return data.address || null;
+  if (/ten.*(cong ty|doanh nghiep|don vi|khach hang|ben b|doi tac|giao dich)|company|ten_dn|ten_cty/.test(target)) {
+    return data.companyName || null;
   }
   return null;
 }
@@ -339,6 +368,10 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
   const [mstInput, setMstInput] = useState('');
   const [mstBusy, setMstBusy] = useState(false);
   const [mstNotice, setMstNotice] = useState('');
+  const [ocrFiles, setOcrFiles] = useState<File[]>([]);
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrNotice, setOcrNotice] = useState('');
+  const [copiedInfo, setCopiedInfo] = useState(false);
 
   const [entityIndex, setEntityIndex] = useState<string>('0');
   const [customEntity, setCustomEntity] = useState<Entity>(emptyEntity);
@@ -556,6 +589,59 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
     }
   }
 
+  async function handleOcrFill() {
+    if (!activeTemplate || !ocrFiles.length) return;
+    setError('');
+    setOcrNotice('');
+    setOcrBusy(true);
+    try {
+      const form = new FormData();
+      ocrFiles.slice(0, 3).forEach(f => form.append('files', f));
+      const data = await apiFetch<DkkdData>('/templates/ocr-dkkd', { method: 'POST', body: form });
+      let matched = 0;
+      setValues(prev => {
+        const next = { ...prev };
+        for (const f of activeTemplate.fields) {
+          if (f.kind === 'checkbox' || editedKeys[f.key]) continue;
+          const val = matchDkkdField(f, data);
+          if (val) {
+            next[f.key] = val;
+            matched++;
+          }
+        }
+        return next;
+      });
+      if (data.mst && !mstInput.trim()) {
+        setMstInput(data.mst);
+      }
+      setOcrNotice(
+        matched > 0
+          ? `AI OCR đã trích xuất và điền ${matched} trường từ Giấy ĐKKD (${data.companyName || data.mst || 'thành công'}).`
+          : 'Đã trích xuất thông tin ĐKKD nhưng chưa có trường trùng tên tự động để điền.'
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không phân tích được tệp Giấy ĐKKD.');
+    } finally {
+      setOcrBusy(false);
+    }
+  }
+
+  async function handleCopyFormInfo() {
+    if (!activeTemplate) return;
+    const lines = activeTemplate.fields
+      .map(f => {
+        const val = values[f.key];
+        if (typeof val === 'boolean') return `${f.label}: ${val ? 'Có' : 'Không'}`;
+        if (!val) return '';
+        return `${f.label}: ${val}`;
+      })
+      .filter(Boolean);
+    if (!lines.length) return;
+    await navigator.clipboard.writeText(lines.join('\n'));
+    setCopiedInfo(true);
+    window.setTimeout(() => setCopiedInfo(false), 1800);
+  }
+
   function handleRender() {
     if (!activeTemplate || !activeBuffer) return;
     setError('');
@@ -694,6 +780,14 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
                 <button
                   type="button"
                   className="btn inline-flex items-center gap-1.5"
+                  onClick={() => void handleCopyFormInfo()}
+                >
+                  <Copy size={14} />
+                  {copiedInfo ? 'Đã chép' : 'Copy thông tin'}
+                </button>
+                <button
+                  type="button"
+                  className="btn inline-flex items-center gap-1.5"
                   disabled={draftBusy}
                   onClick={() => void handleSaveDraft()}
                 >
@@ -713,24 +807,57 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
 
             {error && <p role="alert" className="error">{error}</p>}
 
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5">
-              <div className="flex flex-wrap items-end gap-2.5">
-                <label className="field min-w-[220px] flex-1">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                    <Building2 size={14} className="text-[#1E3A5F]" />
-                    Điền nhanh từ MST doanh nghiệp (tùy chọn)
-                  </span>
-                  <input
-                    value={mstInput}
-                    placeholder="Nhập 10 chữ số MST (VD: 0101234567)"
-                    onChange={e => setMstInput(e.target.value)}
-                  />
-                </label>
-                <button type="button" className="btn" disabled={mstBusy} onClick={() => void handleMstFill()}>
-                  {mstBusy ? 'Đang tra…' : 'Tra & điền'}
-                </button>
+            <div className="grid gap-3 lg:grid-cols-2">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5">
+                <div className="flex flex-wrap items-end gap-2.5">
+                  <label className="field min-w-[200px] flex-1">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                      <Building2 size={14} className="text-[#1E3A5F]" />
+                      Điền nhanh từ MST doanh nghiệp (tùy chọn)
+                    </span>
+                    <input
+                      value={mstInput}
+                      placeholder="Nhập 10 chữ số MST (VD: 0101234567)"
+                      onChange={e => setMstInput(e.target.value)}
+                    />
+                  </label>
+                  <button type="button" className="btn" disabled={mstBusy} onClick={() => void handleMstFill()}>
+                    {mstBusy ? 'Đang tra…' : 'Tra & điền'}
+                  </button>
+                </div>
+                {mstNotice && <p role="status" className="mt-2 text-xs font-medium text-emerald-800">{mstNotice}</p>}
               </div>
-              {mstNotice && <p role="status" className="mt-2 text-xs font-medium text-emerald-800">{mstNotice}</p>}
+
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5">
+                <div className="flex flex-wrap items-end gap-2.5">
+                  <label className="field min-w-[200px] flex-1">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                      <Sparkles size={14} className="text-[#1E3A5F]" />
+                      AI OCR đọc Giấy ĐKKD (tối đa 3 ảnh/PDF)
+                    </span>
+                    <input
+                      type="file"
+                      multiple
+                      accept=".png,.jpg,.jpeg,.webp,.pdf"
+                      className="file:mr-3 file:rounded file:border-0 file:bg-[#EDF2F7] file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-[#1E3A5F]"
+                      onChange={e => {
+                        const list = Array.from(e.target.files ?? []).slice(0, 3);
+                        setOcrFiles(list);
+                        setOcrNotice('');
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={!ocrFiles.length || ocrBusy}
+                    onClick={() => void handleOcrFill()}
+                  >
+                    {ocrBusy ? 'Đang phân tích…' : 'Phân tích & Điền'}
+                  </button>
+                </div>
+                {ocrNotice && <p role="status" className="mt-2 text-xs font-medium text-emerald-800">{ocrNotice}</p>}
+              </div>
             </div>
 
             {activeTemplate.category === 'CONTRACT' && (
