@@ -449,14 +449,14 @@ export function AiFloatingWidget() {
               key={m.id}
               className={
                 m.role === 'USER'
-                  ? 'ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-[#1E3A5F] px-3.5 py-2.5 text-white shadow-sm'
-                  : 'max-w-[95%] rounded-2xl rounded-bl-sm border border-slate-200/70 bg-white/85 px-3.5 py-2.5 shadow-sm'
+                  ? 'ml-auto max-w-[85%] rounded-2xl rounded-br-sm border border-[#D4E2F0] bg-[#EDF2F7] px-3.5 py-2.5 text-slate-900 shadow-sm selection:bg-blue-200 selection:text-slate-900'
+                  : 'max-w-[95%] rounded-2xl rounded-bl-sm border border-slate-200/70 bg-white/90 px-3.5 py-2.5 text-slate-900 shadow-sm selection:bg-blue-200 selection:text-slate-900'
               }
             >
               {m.role === 'USER' ? (
-                <p className="whitespace-pre-wrap text-xs leading-5">{m.content}</p>
+                <p className="whitespace-pre-wrap text-xs leading-5 text-slate-900">{m.content}</p>
               ) : (
-                <div className="prose prose-xs max-w-none text-xs leading-5 text-slate-800">
+                <div className="prose prose-xs max-w-none text-xs leading-5 text-slate-900">
                   <ReactMarkdown>{m.content || (busy && i === messages.length - 1 ? 'Đang suy nghĩ…' : '')}</ReactMarkdown>
                 </div>
               )}
