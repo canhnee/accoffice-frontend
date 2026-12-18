@@ -79,7 +79,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError):
                 return
-            time.sleep(0.35)
+            time.sleep(1.6 if "SLOW_REVOKE" in request["messages"][-1]["content"] else 0.35)
         usage = {"id": "mock-chunk", "object": "chat.completion.chunk", "model": model,
                  "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
                  "usage": {"prompt_tokens": 10, "completion_tokens": 3}}

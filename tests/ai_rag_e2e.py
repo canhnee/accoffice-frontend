@@ -31,7 +31,43 @@ def toggle_source(page, row, article_id, title, expected_enabled):
     expect(control).to_be_checked() if expected_enabled else expect(control).not_to_be_checked()
 
 
-def run():
+def interrupt_stream(page, article_id, marker, inherited):
+    box = page.get_by_test_id("ai-chat-input")
+    send = page.get_by_test_id("ai-send")
+    bots = page.get_by_test_id("ai-assistant-message")
+    question = f"Mã tham chiếu trong {marker} là gì?"
+    if inherited:
+        box.fill(question)
+        send.click()
+        expect(page.get_by_text("Nguồn tham khảo").last).to_be_visible(timeout=15000)
+        page.get_by_label("Tra cứu tài liệu nội bộ").uncheck()
+        question = "Giải thích câu trả lời vừa rồi"
+    box.fill("SLOW_REVOKE " + question)
+    with page.expect_response("**/ai/chat/stream") as event:
+        send.click()
+    expect(bots).to_have_count(2 if inherited else 1)
+    expect(bots.last).to_contain_text("HELIX_", timeout=15000)
+    api(page, f"/admin/ai/knowledge/{article_id}?enabled=false", "PUT")
+    raw = event.value.body().decode()
+    assert "source_invalidated" in raw and "E2E_MOCK_" not in raw and "event:done" not in raw, raw
+    expect(page.get_by_text("Nguồn tham khảo đã bị thu hồi", exact=False)).to_be_visible()
+    expect(bots.last).not_to_contain_text("HELIX_")
+    conversation = api(page, "/ai/conversations")[0]["id"]
+    messages = api(page, f"/ai/conversations/{conversation}/messages")
+    assert messages[-1]["status"] == "FAILED"
+    assert all("HELIX_" not in m["content"] for m in messages if m["role"] == "ASSISTANT")
+    box.fill("Câu hỏi mới sau thu hồi")
+    page.get_by_label("Tra cứu tài liệu nội bộ").uncheck()
+    send.click()
+    expect(bots.last).to_contain_text("HELIX_E2E_MOCK_OK", timeout=15000)
+    requests = page.request.get("http://127.0.0.1:18242/__test__/requests").json()["requests"]
+    payload = next(r for r in reversed(requests) if r.get("stream"))["messages"]
+    assert payload[-1]["content"] == "Câu hỏi mới sau thu hồi"
+    assert all("HELIX_" not in m["content"] and marker + "_SOURCE" not in m["content"] for m in payload)
+    print("PASS", "inherited revoke" if inherited else "direct revoke")
+
+
+def run(interrupt=None):
     if os.getenv("ACC_AI_E2E_ISOLATED") != "YES" or ORIGIN != "http://127.0.0.1:15142":
         raise RuntimeError("Refusing AI E2E outside the isolated loopback harness.")
     with sync_playwright() as p:
@@ -77,6 +113,9 @@ def run():
             # Exercise a real RAG request through the chat UI and require a source card.
             page.goto(ORIGIN + "/ai")
             page.get_by_label("Tra cứu tài liệu nội bộ").check()
+            if interrupt is not None:
+                interrupt_stream(page, article_id, updated_marker, interrupt == "inherited")
+                return
             page.get_by_test_id("ai-chat-input").fill(f"Mã tham chiếu trong {updated_marker} là gì?")
             page.get_by_test_id("ai-send").click()
             expect(page.get_by_test_id("ai-assistant-message").last).to_contain_text("HELIX_E2E_MOCK_OK", timeout=15000)
@@ -146,3 +185,5 @@ def run():
 
 if __name__ == "__main__":
     run()
+    run("direct")
+    run("inherited")
