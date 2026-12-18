@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { FileImage, FileText, Layers, Minimize2, Printer, UploadCloud } from 'lucide-react';
 import type { SignTab } from './PdfWorkspace';
@@ -63,12 +63,15 @@ export function RadialPdfWheel({
   onDragState: (over: boolean) => void;
 }) {
   const [hovered, setHovered] = useState<WheelToolId | null>(null);
+  const uid = useId().replace(/:/g, '');
   const rootRef = useRef<HTMLDivElement>(null);
   const pointerRef = useRef<SVGGElement>(null);
 
   const focusedId = hovered ?? (activeTab === 'sign' ? 'merge' : activeTab);
   const focusedIdx = Math.max(0, WHEEL_ITEMS.findIndex(item => item.id === focusedId));
   const focusedItem = WHEEL_ITEMS[focusedIdx];
+  const hubLabel = !hovered && activeTab === 'sign' ? 'Ký số từ xa' : focusedItem.label;
+  const hubAccent = !hovered && activeTab === 'sign' ? '#1E3A5F' : focusedItem.accent;
   const step = 360 / WHEEL_ITEMS.length;
   const targetAngle = focusedIdx * step;
 
@@ -128,50 +131,39 @@ export function RadialPdfWheel({
       >
         <defs>
           {/* Recessed chassis well behind the wheel */}
-          <linearGradient id="sk-well-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <linearGradient id={`sk-well-grad-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stopColor="#c8d1de" />
             <stop offset="55%" stopColor="#dde3ec" />
             <stop offset="100%" stopColor="#f1f5f9" />
           </linearGradient>
 
           {/* Raised tactile keycap gradient */}
-          <linearGradient id="sk-key-raised" x1="0%" y1="0%" x2="0%" y2="100%">
+          <linearGradient id={`sk-key-raised-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stopColor="#ffffff" />
             <stop offset="52%" stopColor="#f1f5f9" />
             <stop offset="100%" stopColor="#d8e0ec" />
           </linearGradient>
 
           {/* Hover tactile keycap gradient */}
-          <linearGradient id="sk-key-hover" x1="0%" y1="0%" x2="0%" y2="100%">
+          <linearGradient id={`sk-key-hover-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stopColor="#ffffff" />
             <stop offset="60%" stopColor="#f8fafc" />
             <stop offset="100%" stopColor="#e2e8f0" />
           </linearGradient>
 
           {/* Pressed / active keycap gradient */}
-          <linearGradient id="sk-key-pressed" x1="0%" y1="0%" x2="0%" y2="100%">
+          <linearGradient id={`sk-key-pressed-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stopColor="#d3dce8" />
             <stop offset="55%" stopColor="#eaeff6" />
             <stop offset="100%" stopColor="#f8fafc" />
           </linearGradient>
 
           {/* Center hub brushed cap */}
-          <linearGradient id="sk-hub-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <linearGradient id={`sk-hub-grad-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stopColor="#ffffff" />
             <stop offset="50%" stopColor="#eef2f7" />
             <stop offset="100%" stopColor="#d6dee9" />
           </linearGradient>
-
-          {/* Neutral elevation shadow for raised keys */}
-          <filter id="sk-drop" x="-15%" y="-15%" width="130%" height="130%">
-            <feDropShadow dx="0" dy="5" stdDeviation="4" floodColor="#1f2937" floodOpacity="0.16" />
-            <feDropShadow dx="0" dy="1" stdDeviation="1" floodColor="#1f2937" floodOpacity="0.10" />
-          </filter>
-
-          {/* Recessed inner shadow for pressed key */}
-          <filter id="sk-drop-pressed" x="-15%" y="-15%" width="130%" height="130%">
-            <feDropShadow dx="0" dy="1" stdDeviation="1.5" floodColor="#1f2937" floodOpacity="0.12" />
-          </filter>
         </defs>
 
         {/* Recessed circular bezel */}
@@ -179,7 +171,7 @@ export function RadialPdfWheel({
           cx={CX}
           cy={CY}
           r={R_OUTER + 13}
-          fill="url(#sk-well-grad)"
+          fill={`url(#sk-well-grad-${uid})`}
           stroke={dragOver ? '#1E3A5F' : 'rgba(79, 93, 122, 0.28)'}
           strokeWidth={dragOver ? 2.5 : 1.25}
         />
@@ -232,14 +224,18 @@ export function RadialPdfWheel({
                 d={sectorPath(startDeg, endDeg, R_INNER, R_OUTER)}
                 fill={
                   isActive
-                    ? 'url(#sk-key-pressed)'
+                    ? `url(#sk-key-pressed-${uid})`
                     : isHover
-                      ? 'url(#sk-key-hover)'
-                      : 'url(#sk-key-raised)'
+                      ? `url(#sk-key-hover-${uid})`
+                      : `url(#sk-key-raised-${uid})`
                 }
                 stroke={isActive ? item.accent : isHover ? '#64748b' : 'rgba(79, 93, 122, 0.34)'}
                 strokeWidth={isActive ? 2 : 1.15}
-                filter={isActive ? 'url(#sk-drop-pressed)' : 'url(#sk-drop)'}
+                style={{
+                  filter: isActive
+                    ? 'drop-shadow(0 1px 1.5px rgba(31, 41, 55, 0.12))'
+                    : 'drop-shadow(0 4px 5px rgba(31, 41, 55, 0.14))',
+                }}
               />
 
               {/* Tactile LED indicator dot */}
@@ -285,10 +281,10 @@ export function RadialPdfWheel({
           cx={CX}
           cy={CY}
           r={R_INNER - 7}
-          fill={dragOver ? '#e0f2fe' : 'url(#sk-hub-grad)'}
+          fill={dragOver ? '#e0f2fe' : `url(#sk-hub-grad-${uid})`}
           stroke={dragOver ? '#1E3A5F' : 'rgba(79, 93, 122, 0.38)'}
           strokeWidth={dragOver ? 2.5 : 1.5}
-          filter="url(#sk-drop)"
+          style={{ filter: 'drop-shadow(0 4px 6px rgba(31, 41, 55, 0.14))' }}
         />
         <circle
           cx={CX}
@@ -336,14 +332,14 @@ export function RadialPdfWheel({
                   <span className="relative flex h-2 w-2">
                     <span
                       className="radial-pulse absolute inline-flex h-full w-full rounded-full"
-                      style={{ backgroundColor: focusedItem.accent }}
+                      style={{ backgroundColor: hubAccent }}
                     />
                     <span
                       className="relative inline-flex h-2 w-2 rounded-full"
-                      style={{ backgroundColor: focusedItem.accent }}
+                      style={{ backgroundColor: hubAccent }}
                     />
                   </span>
-                  <span className="sk-label text-[11px] font-bold text-slate-900">{focusedItem.label}</span>
+                  <span className="sk-label text-[11px] font-bold text-slate-900">{hubLabel}</span>
                 </div>
                 <span className="mt-0.5 text-[9px] font-medium text-slate-500">Thả tệp vào tâm</span>
               </>
