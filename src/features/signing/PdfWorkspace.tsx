@@ -933,6 +933,8 @@ function ImagesToPdfPanel({
   onRenameHistory: HistoryRenamer;
 }) {
   const [files, setFiles] = useState<File[]>([]);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [outputStem, setOutputStem] = useState('anh-sang-pdf-a4');
   const [orientation, setOrientation] = useState<'auto' | 'portrait' | 'landscape'>('auto');
   const [busy, setBusy] = useState(false);
@@ -1016,28 +1018,80 @@ function ImagesToPdfPanel({
       <FilenameField value={outputStem} onChange={setOutputStem} ext=".pdf" placeholder="anh-sang-pdf-a4" />
 
       {files.length > 0 && (
-        <ul className="space-y-2">
-          {files.map((f, idx) => (
-            <li key={`${f.name}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-              <div className="min-w-0 flex-1">
-                <span className="mr-2 font-mono text-emerald-700">#{idx + 1}</span>
-                <span className="font-semibold text-slate-900">{f.name}</span>
-                <span className="ml-2 font-mono text-slate-500">({formatBytes(f.size)})</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <button type="button" className="btn p-1.5" aria-label="Đưa lên" disabled={idx === 0} onClick={() => setFiles(p => moveItem(p, idx, idx - 1))}>
-                  <ArrowUp size={13} />
-                </button>
-                <button type="button" className="btn p-1.5" aria-label="Đưa xuống" disabled={idx === files.length - 1} onClick={() => setFiles(p => moveItem(p, idx, idx + 1))}>
-                  <ArrowDown size={13} />
-                </button>
-                <button type="button" className="btn p-1.5" aria-label="Xóa ảnh" onClick={() => setFiles(p => p.filter((_, i) => i !== idx))}>
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className="space-y-2">
+          <p className="text-xs text-slate-500">Kéo thả hoặc dùng nút mũi tên để sắp xếp thứ tự ảnh.</p>
+          <ul className="space-y-2">
+            {files.map((f, idx) => {
+              const isDragging = dragIndex === idx;
+              const isDragOver = dragOverIndex === idx && dragIndex !== idx;
+              return (
+                <li
+                  key={`${f.name}-${f.size}-${idx}`}
+                  draggable
+                  onDragStart={e => {
+                    setDragIndex(idx);
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', String(idx));
+                  }}
+                  onDragOver={e => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (dragOverIndex !== idx) {
+                      setDragOverIndex(idx);
+                    }
+                  }}
+                  onDragEnter={e => {
+                    e.preventDefault();
+                    setDragOverIndex(idx);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverIndex === idx) {
+                      setDragOverIndex(null);
+                    }
+                  }}
+                  onDrop={e => {
+                    e.preventDefault();
+                    const rawFrom = e.dataTransfer.getData('text/plain');
+                    const fromIdx = dragIndex !== null ? dragIndex : Number.parseInt(rawFrom, 10);
+                    if (!Number.isNaN(fromIdx) && fromIdx !== idx && fromIdx >= 0 && fromIdx < files.length) {
+                      setFiles(p => moveItem(p, fromIdx, idx));
+                      setResult(null);
+                    }
+                    setDragIndex(null);
+                    setDragOverIndex(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragIndex(null);
+                    setDragOverIndex(null);
+                  }}
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition-colors cursor-grab active:cursor-grabbing ${
+                    isDragOver
+                      ? 'border-[#1E3A5F] bg-[#EDF2F7]/70 ring-1 ring-[#1E3A5F]/30'
+                      : 'border-slate-200 bg-slate-50'
+                  } ${isDragging ? 'opacity-50' : ''}`}
+                >
+                  <div className="flex min-w-0 flex-1 items-center">
+                    <GripVertical size={14} className="mr-1.5 shrink-0 text-slate-400" aria-hidden="true" />
+                    <span className="mr-2 font-mono text-emerald-700">#{idx + 1}</span>
+                    <span className="truncate font-semibold text-slate-900">{f.name}</span>
+                    <span className="ml-2 shrink-0 font-mono text-slate-500">({formatBytes(f.size)})</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button type="button" className="btn p-1.5" aria-label="Đưa lên" disabled={idx === 0} onClick={() => { setFiles(p => moveItem(p, idx, idx - 1)); setResult(null); }}>
+                      <ArrowUp size={13} />
+                    </button>
+                    <button type="button" className="btn p-1.5" aria-label="Đưa xuống" disabled={idx === files.length - 1} onClick={() => { setFiles(p => moveItem(p, idx, idx + 1)); setResult(null); }}>
+                      <ArrowDown size={13} />
+                    </button>
+                    <button type="button" className="btn p-1.5" aria-label="Xóa ảnh" onClick={() => { setFiles(p => p.filter((_, i) => i !== idx)); setResult(null); }}>
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
 
       {error && <p role="alert" className="error text-xs">{error}</p>}
