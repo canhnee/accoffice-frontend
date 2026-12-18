@@ -625,17 +625,9 @@ export function MstPanel() {
                       right: popoverPos.right,
                       transform: popoverPos.openBelow ? undefined : 'translateY(-100%)',
                     }}
-                    className="fixed z-50 w-80 overflow-visible rounded-2xl border border-white/80 bg-white/75 p-4 text-left ring-1 ring-sky-900/10 backdrop-blur-xl backdrop-saturate-150 shadow-[0_20px_48px_-12px_rgba(15,23,42,0.24),inset_0_1px_1px_rgba(255,255,255,0.95),inset_0_-1px_2px_rgba(56,189,248,0.14)]"
+                    className="fixed z-50 w-80 overflow-hidden rounded-2xl border border-white/80 bg-white/45 p-4 text-left ring-1 ring-slate-900/[0.08] backdrop-blur-md backdrop-saturate-150 shadow-[0_18px_42px_-12px_rgba(15,23,42,0.22),inset_0_1px_1px_rgba(255,255,255,0.95),inset_0_-1px_2px_rgba(56,189,248,0.14)]"
                   >
-                    <span
-                      aria-hidden
-                      className={`pointer-events-none absolute right-2.5 h-2.5 w-2.5 rotate-45 border-white/80 bg-white/80 backdrop-blur-xl ${
-                        popoverPos.openBelow
-                          ? '-top-1.5 border-t border-l'
-                          : '-bottom-1.5 border-r border-b'
-                      }`}
-                    />
-                    <div className="pointer-events-none absolute inset-0 rounded-2xl bg-gradient-to-br from-white/55 via-transparent to-sky-100/25" />
+                    <div className="pointer-events-none absolute inset-0 rounded-2xl bg-gradient-to-br from-white/50 via-white/10 to-sky-100/20" />
                     <div className="relative">
                       <div className="mb-2.5 flex items-center justify-between border-b border-slate-200/70 pb-2">
                         <span className="font-mono text-[11px] font-semibold tracking-wider text-[#1E3A5F]">
