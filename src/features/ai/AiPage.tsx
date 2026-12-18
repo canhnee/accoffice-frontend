@@ -17,31 +17,31 @@ export function AiPage() {
   const [busy,setBusy]=useState(false); const [collapsed,setCollapsed]=useState(false); const [error,setError]=useState('');
   const [activeRequest,setActiveRequest]=useState(''); const bottom=useRef<HTMLDivElement>(null); const abort=useRef<AbortController|null>(null);
   const inputRef=useRef<HTMLTextAreaElement>(null);
-  const loadConversations=useCallback(async()=>{try{const r=await aiApi.conversations(query);setConversations(r.data??[]);}catch{setError('Không tải được lịch sử trò chuyện.');}},[query]);
-  const loadMessages=useCallback(async(id:string)=>{if(!id){setMessages([]);return;}try{const r=await aiApi.messages(id);setMessages(r.data??[]);}catch{setError('Không tải được nội dung cuộc trò chuyện.');}},[]);
+  const loadConversations=useCallback(async()=>{try{const r=await aiApi.conversations(query);setConversations(r??[]);}catch{setError('Không tải được lịch sử trò chuyện.');}},[query]);
+  const loadMessages=useCallback(async(id:string)=>{if(!id){setMessages([]);return;}try{const r=await aiApi.messages(id);setMessages(r??[]);}catch{setError('Không tải được nội dung cuộc trò chuyện.');}},[]);
   useEffect(()=>{void loadConversations();},[loadConversations]);
   useEffect(()=>{void loadMessages(selected);},[selected,loadMessages]);
   useEffect(()=>{sessionStorage.setItem(selectedKey,selected);sessionStorage.setItem(draftKey(selected),draft);},[selected,draft]);
   useEffect(()=>{const el=inputRef.current;if(el){el.style.height='auto';el.style.height=`${Math.min(el.scrollHeight,160)}px`;}},[draft]);
-  useEffect(()=>{void aiApi.usage().then(r=>setUsage(r.data)).catch(()=>{});},[]);
+  useEffect(()=>{void aiApi.usage().then(setUsage).catch(()=>{});},[]);
   useEffect(()=>{bottom.current?.scrollIntoView({behavior:'smooth',block:'end'});},[messages]);
   function chooseConversation(id:string){sessionStorage.setItem(draftKey(selected),draft);setSelected(id);setDraft(sessionStorage.getItem(draftKey(id))??'');}
-  async function newConversation(){try{const r=await aiApi.create();setConversations(v=>[r.data,...v]);chooseConversation(r.data.id);setMessages([]);setError('');}catch{setError('Không tạo được cuộc trò chuyện mới.');}}
+  async function newConversation(){try{const r=await aiApi.create();setConversations(v=>[r,...v]);chooseConversation(r.id);setMessages([]);setError('');}catch{setError('Không tạo được cuộc trò chuyện mới.');}}
   async function send(question?:string){const content=(question??draft).trim();if(!content||busy)return;let id=selected;
-    if(!id){try{const r=await aiApi.create();id=r.data.id;chooseConversation(id);setConversations(v=>[r.data,...v]);}catch{setError('Không tạo được cuộc trò chuyện mới.');return;}}
+    if(!id){try{const r=await aiApi.create();id=r.id;chooseConversation(id);setConversations(v=>[r,...v]);}catch{setError('Không tạo được cuộc trò chuyện mới.');return;}}
     const requestId=crypto.randomUUID();const controller=new AbortController();abort.current=controller;setActiveRequest(requestId);setBusy(true);setDraft('');setError('');
     const localUser:Message={id:crypto.randomUUID(),role:'USER',content,status:'COMPLETED',ragEnabled:rag,createdAt:new Date().toISOString(),sources:[]};
     const localBot:Message={id:crypto.randomUUID(),role:'ASSISTANT',content:'',status:'STREAMING',ragEnabled:rag,createdAt:new Date().toISOString(),sources:[]};
     setMessages(v=>[...v,localUser,localBot]);
     try{await aiApi.send({conversationId:id,requestId,content,useKnowledge:rag},{signal:controller.signal,delta:(text)=>setMessages(v=>v.map((m,i)=>i===v.length-1?{...m,content:m.content+text}:m)),done:()=>{},error:setError});
-      await loadMessages(id);void loadConversations();void aiApi.usage().then(r=>setUsage(r.data));
-    }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Không gửi được câu hỏi.');await loadMessages(id);}
+      await loadMessages(id);void loadConversations();void aiApi.usage().then(setUsage);
+    }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'Không gửi được câu hỏi.');setMessages(v=>v.map((m,i)=>i===v.length-1&&m.role==='ASSISTANT'?{...m,status:controller.signal.aborted?'STOPPED':'FAILED'}:m));window.setTimeout(()=>void loadMessages(id),500);}
     finally{setBusy(false);setActiveRequest('');abort.current=null;}
   }
-  async function stop(){if(!activeRequest)return;try{await aiApi.stop(activeRequest);}catch{}abort.current?.abort();setBusy(false);setActiveRequest('');if(selected)void loadMessages(selected);}
-  async function rename(c:Conversation){const title=window.prompt('Tên cuộc trò chuyện',c.title);if(title?.trim()){try{const r=await aiApi.rename(c.id,title.trim());setConversations(v=>v.map(x=>x.id===c.id?r.data:x));}catch{setError('Không đổi được tên cuộc trò chuyện.');}}}
+  async function stop(){if(!activeRequest)return;try{await aiApi.stop(activeRequest);}catch{}abort.current?.abort();setBusy(false);setActiveRequest('');setMessages(v=>v.map((m,i)=>i===v.length-1&&m.role==='ASSISTANT'?{...m,status:'STOPPED'}:m));if(selected)window.setTimeout(()=>void loadMessages(selected),500);}
+  async function rename(c:Conversation){const title=window.prompt('Tên cuộc trò chuyện',c.title);if(title?.trim()){try{const r=await aiApi.rename(c.id,title.trim());setConversations(v=>v.map(x=>x.id===c.id?r:x));}catch{setError('Không đổi được tên cuộc trò chuyện.');}}}
   async function remove(c:Conversation){if(!window.confirm(`Xóa cuộc trò chuyện “${c.title}”?`))return;try{await aiApi.remove(c.id);setConversations(v=>v.filter(x=>x.id!==c.id));if(selected===c.id){setSelected('');setMessages([]);}}catch{setError('Không xóa được cuộc trò chuyện.');}}
-  async function openCitation(messageId:string,citation:number,type:string){try{const r=await aiApi.openSource(messageId,citation);if(type==='ARTICLE')navigate(`/library?tool=guides&article=${encodeURIComponent(r.data.sourceRef)}`);else navigate('/tax?tool=bhxh');}catch(e){setError(e instanceof Error?e.message:'Nguồn đã thay đổi hoặc không còn quyền truy cập.');}}
+  async function openCitation(messageId:string,citation:number,type:string){try{const r=await aiApi.openSource(messageId,citation);if(type==='ARTICLE')navigate(`/library?tool=guides&article=${encodeURIComponent(r.sourceRef)}`);else navigate('/tax?tool=bhxh');}catch(e){setError(e instanceof Error?e.message:'Nguồn đã thay đổi hoặc không còn quyền truy cập.');}}
   return <main className="mx-auto flex h-[calc(100dvh-5rem)] max-w-[1500px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
     {!collapsed&&<aside className="flex w-72 shrink-0 flex-col border-r border-slate-200 bg-slate-50">
       <div className="flex items-center justify-between p-4"><div className="font-semibold text-slate-800">Cuộc trò chuyện</div><button className="rounded-lg p-2 hover:bg-slate-200" title="Thu gọn" onClick={()=>setCollapsed(true)}><ChevronLeft size={18}/></button></div>

@@ -373,6 +373,7 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
   const [mstBusy, setMstBusy] = useState(false);
   const [mstNotice, setMstNotice] = useState('');
   const [ocrFiles, setOcrFiles] = useState<File[]>([]);
+  const [ocrDocumentType, setOcrDocumentType] = useState<'BUSINESS_LICENSE' | 'IDENTITY_CARD'>('BUSINESS_LICENSE');
   const [ocrPreviews, setOcrPreviews] = useState<Array<{ name: string; url: string; type: string }>>([]);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrNotice, setOcrNotice] = useState('');
@@ -609,8 +610,9 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
       const form = new FormData();
       ocrFiles.forEach(f => form.append('files', f));
       const requestId = crypto.randomUUID();
-      const data = await apiFetch<DkkdData>(`/templates/ocr-dkkd?consent=true&requestId=${requestId}`, { method: 'POST', body: form });
-      setOcrResult(data);
+      form.append('request', new Blob([JSON.stringify({ documentType: ocrDocumentType, consent: true, requestId })], { type: 'application/json' }));
+      const response = await apiFetch<{ documentType: string; fields: DkkdData; model: string }>('/ai/ocr', { method: 'POST', body: form });
+      setOcrResult(response.fields);
       setOcrNotice('Đã phân tích. Hãy kiểm tra và chỉnh sửa dữ liệu trước khi áp dụng vào biểu mẫu.');
     } catch (e) { setError(e instanceof Error ? e.message : 'Không phân tích được tài liệu.'); }
     finally { setOcrBusy(false); }
@@ -839,7 +841,7 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
                   <label className="field min-w-[200px] flex-1">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                       <Sparkles size={14} className="text-[#1E3A5F]" />
-                      AI OCR đọc Giấy ĐKKD (tối đa 3 ảnh/PDF)
+                      Tài liệu cần đọc (tối đa 10 ảnh hoặc trang PDF)
                     </span>
                     <input
                       type="file"
@@ -847,7 +849,10 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
                       accept=".png,.jpg,.jpeg,.webp,.pdf"
                       className="file:mr-3 file:rounded file:border-0 file:bg-[#EDF2F7] file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-[#1E3A5F]"
                       onChange={e => {
-                        const list = Array.from(e.target.files ?? []).slice(0, 3);
+                        const selected = Array.from(e.target.files ?? []);
+                        if (selected.length > 10) { setError('Mỗi lượt chỉ chọn tối đa 10 tệp.'); e.currentTarget.value = ''; setOcrFiles([]); setOcrConsent(false); setOcrResult(null); return; }
+                        setError('');
+                        const list = selected;
                         setOcrFiles(list);
                         setOcrConsent(false);
                         setOcrResult(null);
@@ -855,6 +860,7 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
                       }}
                     />
                   </label>
+                  <label className="field min-w-44"><span>Loại giấy tờ</span><select value={ocrDocumentType} onChange={e => { setOcrDocumentType(e.target.value as typeof ocrDocumentType); setOcrConsent(false); setOcrResult(null); setOcrNotice(''); }}><option value="BUSINESS_LICENSE">Đăng ký doanh nghiệp</option><option value="IDENTITY_CARD">Giấy tờ tùy thân</option></select></label>
                   <button
                     type="button"
                     className="btn"
