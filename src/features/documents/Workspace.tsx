@@ -36,6 +36,8 @@ type DkkdData = {
   issuePlace: string;
   phone: string;
   email: string;
+  dateOfBirth?: string;
+  permanentAddress?: string;
 };
 
 async function fetchBinary(path: string): Promise<ArrayBuffer> {
@@ -68,9 +70,11 @@ function matchDkkdField(field: { key: string; label: string }, data: DkkdData): 
   if (/chuc vu|position/.test(target)) return data.position || null;
   if (/cccd|cmnd|ho chieu|so giay to|id_number/.test(target)) return data.idNumber || null;
   if (/ngay cap/.test(target)) return data.issueDate || null;
+  if (/ngay sinh|date of birth/.test(target)) return data.dateOfBirth || null;
   if (/noi cap/.test(target)) return data.issuePlace || null;
   if (/dien thoai|sdt|phone|tel/.test(target)) return data.phone || null;
   if (/email|thu dien tu/.test(target)) return data.email || null;
+  if (/dia chi thuong tru|permanent address/.test(target)) return data.permanentAddress || null;
   if (/dia chi|address/.test(target)) return data.address || null;
   if (/ten.*(cong ty|doanh nghiep|don vi|khach hang|ben b|doi tac|giao dich)|company|ten_dn|ten_cty/.test(target)) {
     return data.companyName || null;
@@ -369,8 +373,16 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
   const [mstBusy, setMstBusy] = useState(false);
   const [mstNotice, setMstNotice] = useState('');
   const [ocrFiles, setOcrFiles] = useState<File[]>([]);
+  const [ocrPreviews, setOcrPreviews] = useState<Array<{ name: string; url: string; type: string }>>([]);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrNotice, setOcrNotice] = useState('');
+  const [ocrConsent, setOcrConsent] = useState(false);
+  const [ocrResult, setOcrResult] = useState<DkkdData | null>(null);
+  useEffect(() => {
+    const previews = ocrFiles.map(file => ({ name: file.name, url: URL.createObjectURL(file), type: file.type }));
+    setOcrPreviews(previews);
+    return () => previews.forEach(item => URL.revokeObjectURL(item.url));
+  }, [ocrFiles]);
   const [copiedInfo, setCopiedInfo] = useState(false);
 
   const [entityIndex, setEntityIndex] = useState<string>('0');
@@ -591,39 +603,33 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
 
   async function handleOcrFill() {
     if (!activeTemplate || !ocrFiles.length) return;
-    setError('');
-    setOcrNotice('');
-    setOcrBusy(true);
+    if (!ocrConsent) { setError('Hãy xác nhận đồng ý gửi tài liệu đến dịch vụ AI bên ngoài.'); return; }
+    setError(''); setOcrNotice(''); setOcrResult(null); setOcrBusy(true);
     try {
       const form = new FormData();
-      ocrFiles.slice(0, 3).forEach(f => form.append('files', f));
-      const data = await apiFetch<DkkdData>('/templates/ocr-dkkd', { method: 'POST', body: form });
-      let matched = 0;
-      setValues(prev => {
-        const next = { ...prev };
-        for (const f of activeTemplate.fields) {
-          if (f.kind === 'checkbox' || editedKeys[f.key]) continue;
-          const val = matchDkkdField(f, data);
-          if (val) {
-            next[f.key] = val;
-            matched++;
-          }
-        }
-        return next;
-      });
-      if (data.mst && !mstInput.trim()) {
-        setMstInput(data.mst);
+      ocrFiles.forEach(f => form.append('files', f));
+      const requestId = crypto.randomUUID();
+      const data = await apiFetch<DkkdData>(`/templates/ocr-dkkd?consent=true&requestId=${requestId}`, { method: 'POST', body: form });
+      setOcrResult(data);
+      setOcrNotice('Đã phân tích. Hãy kiểm tra và chỉnh sửa dữ liệu trước khi áp dụng vào biểu mẫu.');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Không phân tích được tài liệu.'); }
+    finally { setOcrBusy(false); }
+  }
+
+  function applyOcrResult() {
+    if (!activeTemplate || !ocrResult) return;
+    let matched = 0;
+    setValues(prev => {
+      const next = { ...prev };
+      for (const field of activeTemplate.fields) {
+        if (field.kind === 'checkbox' || editedKeys[field.key] || String(prev[field.key] ?? '').trim()) continue;
+        const value = matchDkkdField(field, ocrResult);
+        if (value) { next[field.key] = value; matched++; }
       }
-      setOcrNotice(
-        matched > 0
-          ? `AI OCR đã trích xuất và điền ${matched} trường từ Giấy ĐKKD (${data.companyName || data.mst || 'thành công'}).`
-          : 'Đã trích xuất thông tin ĐKKD nhưng chưa có trường trùng tên tự động để điền.'
-      );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Không phân tích được tệp Giấy ĐKKD.');
-    } finally {
-      setOcrBusy(false);
-    }
+      return next;
+    });
+    if (ocrResult.mst && !mstInput.trim()) setMstInput(ocrResult.mst);
+    setOcrNotice(matched ? `Đã áp dụng ${matched} trường còn trống; dữ liệu bạn đã nhập được giữ nguyên.` : 'Không có trường còn trống phù hợp để áp dụng.');
   }
 
   async function handleCopyFormInfo() {
@@ -843,6 +849,8 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
                       onChange={e => {
                         const list = Array.from(e.target.files ?? []).slice(0, 3);
                         setOcrFiles(list);
+                        setOcrConsent(false);
+                        setOcrResult(null);
                         setOcrNotice('');
                       }}
                     />
@@ -850,12 +858,22 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
                   <button
                     type="button"
                     className="btn"
-                    disabled={!ocrFiles.length || ocrBusy}
+                    disabled={!ocrFiles.length || !ocrConsent || ocrBusy}
                     onClick={() => void handleOcrFill()}
                   >
-                    {ocrBusy ? 'Đang phân tích…' : 'Phân tích & Điền'}
+                    {ocrBusy ? 'Đang phân tích…' : 'Phân tích tài liệu'}
                   </button>
                 </div>
+                <label className="mt-3 flex items-start gap-2 text-xs text-slate-600">
+                  <input type="checkbox" checked={ocrConsent} onChange={e => setOcrConsent(e.target.checked)} className="mt-0.5 accent-[#1E3A5F]" />
+                  <span>Tôi đồng ý gửi tài liệu đã chọn đến dịch vụ AI bên ngoài để phân tích. Tài liệu không được lưu lâu dài trong AccOffice.</span>
+                </label>
+                {ocrFiles.length > 0 && <div className="mt-2 grid gap-2 sm:grid-cols-3">{ocrFiles.map((file, index) => <div key={`${file.name}-${index}`} className="overflow-hidden rounded-lg border border-slate-200 bg-white"><div className="px-2 py-1.5 text-xs text-slate-600">{file.name} · {(file.size / 1024).toFixed(0)} KB</div>{file.type.startsWith('image/')&&ocrPreviews[index]&&<img src={ocrPreviews[index].url} alt={`Xem trước ${file.name}`} className="max-h-36 w-full object-contain"/>}{file.type==='application/pdf'&&ocrPreviews[index]&&<iframe title={`Xem trước ${file.name}`} src={ocrPreviews[index].url} className="h-40 w-full"/>}</div>)}</div>}
+                {ocrResult && <div className="mt-3 rounded-lg border border-blue-200 bg-white p-3">
+                  <p className="mb-2 text-xs font-semibold text-slate-700">Kết quả trích xuất — hãy xác nhận trước khi áp dụng</p>
+                  <div className="grid gap-2 sm:grid-cols-2">{Object.entries(ocrResult).map(([key, value]) => value ? <label key={key} className="text-xs text-slate-500">{key}<input value={value} onChange={e => setOcrResult(prev => prev ? { ...prev, [key]: e.target.value } : prev)} className="mt-1 w-full rounded border border-slate-200 px-2 py-1.5 text-sm text-slate-800" /></label> : null)}</div>
+                  <div className="mt-3 flex gap-2"><button type="button" className="btn" onClick={applyOcrResult}>Áp dụng vào trường còn trống</button><button type="button" className="btn" onClick={() => setOcrResult(null)}>Hủy kết quả</button><button type="button" className="btn" disabled={ocrBusy} onClick={() => void handleOcrFill()}>Thử lại</button></div>
+                </div>}
                 {ocrNotice && <p role="status" className="mt-2 text-xs font-medium text-emerald-800">{ocrNotice}</p>}
               </div>
             </div>

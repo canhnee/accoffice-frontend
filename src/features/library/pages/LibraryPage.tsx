@@ -31,7 +31,7 @@ export function LibraryPage() {
       </Link>)}
     </nav>
     {banks.isError && key !== 'guides' && key !== 'personal' && <button className="btn" onClick={() => banks.refetch()}>Chưa có danh mục ngân hàng. Thử lại</button>}
-    {key === 'guides' ? <Suspense fallback={<p>Đang mở hướng dẫn…</p>}><Guides admin={user.role === 'ADMIN'} /></Suspense> :
+    {key === 'guides' ? <Suspense fallback={<p>Đang mở hướng dẫn…</p>}><Guides admin={user.role === 'ADMIN'} initialArticleId={Number(params.get('article')) || undefined} /></Suspense> :
       key === 'personal' ? <Suspense fallback={<p>Đang mở Tệp của tôi…</p>}><PersonalStoragePage /></Suspense> :
       key === 'upload' ? <Upload banks={banks.data ?? {}} /> :
       <Files user={user} mode={key} banks={banks.data ?? {}} />}

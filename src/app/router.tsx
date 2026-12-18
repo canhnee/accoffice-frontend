@@ -9,6 +9,7 @@ import { TaxToolsPage } from '@/features/tax/pages/TaxToolsPage';
 import { SigningPdfPage } from '@/features/signing/pages/SigningPdfPage';
 import { lazy, Suspense } from 'react';
 import { AdminPage } from '@/features/admin/pages/AdminPage';
+import { AiPage } from '@/features/ai/AiPage';
 
 const LibraryPage = lazy(() => import('@/features/library/pages/LibraryPage').then(m => ({ default: m.LibraryPage })));
 
@@ -20,6 +21,7 @@ const pages: RouteObject[] = [
   { path: 'tax', element: <TaxToolsPage /> },
   { path: 'signing', element: <SigningPdfPage /> },
   { path: 'library', element: <Suspense fallback={<p>Đang mở kho…</p>}><LibraryPage /></Suspense> },
+  { path: 'ai', element: <AiPage /> },
   { path: 'admin', element: <AdminPage /> },
   { path: '*', element: <Navigate to="/" replace /> },
 ];

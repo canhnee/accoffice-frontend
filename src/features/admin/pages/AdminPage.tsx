@@ -5,8 +5,9 @@ import { Users, type Account } from './Users';
 import { Activity } from './Activity';
 import { Settings } from './Settings';
 import { StorageAdmin } from './StorageAdmin';
+import { AiAdmin } from './AiAdmin';
 
-const tabs = [['users', 'Người dùng'], ['activity', 'Nhật ký'], ['settings', 'Cấu hình'], ['storage', 'Lưu trữ']];
+const tabs = [['users', 'Người dùng'], ['activity', 'Nhật ký'], ['settings', 'Cấu hình'], ['storage', 'Lưu trữ'], ['ai', 'AI']];
 
 export function AdminPage() {
   const [params, setParams] = useSearchParams();
@@ -24,7 +25,7 @@ export function AdminPage() {
         className={'rounded px-4 py-1.5 text-sm font-medium transition-colors ' +
           (tab === id ? 'bg-[#1E3A5F] text-white' : 'text-slate-600 hover:text-[#1E3A5F]')}>{label}</button>)}
     </div>
-    {tab === 'settings' ? <Settings /> : tab === 'storage' ? <StorageAdmin accounts={accounts.data ?? []} /> : accounts.isError ?
+    {tab === 'settings' ? <Settings /> : tab === 'storage' ? <StorageAdmin accounts={accounts.data ?? []} /> : tab === 'ai' ? <AiAdmin accounts={accounts.data ?? []} /> : accounts.isError ?
       <p role="alert" className="error">Không tải được tài khoản. <button className="btn" onClick={() => accounts.refetch()}>Thử lại</button></p>
       : !accounts.data ? <p role="status" className="text-sm text-slate-600">Đang tải người dùng…</p>
       : tab === 'activity' ? <Activity accounts={accounts.data} /> : <Users accounts={accounts.data} />}

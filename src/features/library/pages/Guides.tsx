@@ -29,12 +29,12 @@ function Reader({ body }: { body: string }) {
   </article>;
 }
 
-export default function Guides({ admin }: { admin: boolean }) {
+export default function Guides({ admin, initialArticleId }: { admin: boolean; initialArticleId?: number }) {
   const cache = useQueryClient();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(0);
-  const [selected, setSelected] = useState<number>();
+  const [selected, setSelected] = useState<number | undefined>(initialArticleId);
   const [draft, setDraft] = useState<Guide>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -66,7 +66,7 @@ export default function Guides({ admin }: { admin: boolean }) {
   const shown = data?.items ?? [];
   const totalElements = data?.totalElements ?? 0;
   const totalPages = data?.totalPages ?? 0;
-  const activeSummary = shown.find(g => g.id === selected) ?? shown[0];
+  const activeSummary = shown.find(g => g.id === selected) ?? (initialArticleId ? { id: initialArticleId, title: '', updatedAt: '' } : shown[0]);
 
   const detailQuery = useQuery({
     queryKey: ['article', activeSummary?.id],
