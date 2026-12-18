@@ -1,15 +1,14 @@
 """Run with Python Playwright and Edge against a local Vite dev server."""
 import os
-
 from playwright.sync_api import expect, sync_playwright
+from auth_helper import quick_login_admin
 
 
 def check(page):
     origin = os.getenv("ACC_TEST_ORIGIN", "http://localhost:5173")
     page.set_default_timeout(6000)
     page.goto(origin + "/")
-    page.get_by_text("Đăng nhập nhanh tài khoản Admin", exact=True).click()
-    page.wait_for_url(origin + "/")
+    quick_login_admin(page, origin)
     page.goto(origin + "/tax?tool=mst")
 
     def field(label):
@@ -69,8 +68,7 @@ def check(page):
     expect(field("Mã số thuế")).to_have_value("")
     field("Mã số thuế").fill("0123456789")
     page.get_by_role("button", name="Đăng xuất", exact=True).click()
-    page.get_by_text("Đăng nhập nhanh tài khoản Admin", exact=True).click()
-    page.wait_for_url(origin + "/")
+    quick_login_admin(page, origin)
     desk("Thuế & MST")
     tool("Tra cứu MST")
     expect(field("Mã số thuế")).to_have_value("")

@@ -21,9 +21,16 @@ import type { Account } from './Users';
 
 const GIB = 1024 * 1024 * 1024;
 
+function formatGibInput(bytes: number): string {
+  const gib = bytes / GIB;
+  return Number.isInteger(gib) ? String(gib) : gib.toFixed(1);
+}
+
 export function StorageAdmin({ accounts }: { accounts: Account[] }) {
   const qc = useQueryClient();
-  const [defaultGib, setDefaultGib] = useState('10');
+  const [defaultGibDraft, setDefaultGibDraft] = useState<string | null>(null);
+  const [savingDefault, setSavingDefault] = useState(false);
+  const [savingUserId, setSavingUserId] = useState<number | null>(null);
   const [quotaEdits, setQuotaEdits] = useState<Record<number, string>>({});
   const [pubReasons, setPubReasons] = useState<Record<number, string>>({});
 
@@ -48,31 +55,46 @@ export function StorageAdmin({ accounts }: { accounts: Account[] }) {
     qc.invalidateQueries({ queryKey: ['admin-storage-events'] });
   }
 
+  const serverDefaultGib = overview.data ? formatGibInput(overview.data.defaultQuotaBytes) : '';
+  const displayedDefaultGib = defaultGibDraft ?? serverDefaultGib;
+
   async function handleSaveDefaultQuota() {
     setError('');
     setNotice('');
+    setSavingDefault(true);
     try {
-      const val = Number(defaultGib);
+      const val = Number(displayedDefaultGib);
       if (!Number.isFinite(val) || val < 0) throw new Error('Nhập số GiB hợp lệ (>= 0).');
       await updateAdminDefaultQuota(Math.round(val * GIB));
-      setNotice('Đã cập nhật hạn mức mặc định.');
+      setDefaultGibDraft(null);
+      setNotice(`Đã cập nhật hạn mức mặc định (${val} GiB).`);
       refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Lỗi cập nhật hạn mức mặc định.');
+    } finally {
+      setSavingDefault(false);
     }
   }
 
   async function handleSaveUserQuota(userId: number) {
     setError('');
     setNotice('');
+    setSavingUserId(userId);
     try {
       const val = Number(quotaEdits[userId] ?? '');
       if (!Number.isFinite(val) || val < 0) throw new Error('Nhập số GiB hợp lệ (>= 0).');
       await updateAdminUserQuota(userId, Math.round(val * GIB));
+      setQuotaEdits((p) => {
+        const next = { ...p };
+        delete next[userId];
+        return next;
+      });
       setNotice('Đã cập nhật hạn mức tài khoản.');
       refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Lỗi cập nhật hạn mức tài khoản.');
+    } finally {
+      setSavingUserId(null);
     }
   }
 
@@ -148,8 +170,22 @@ export function StorageAdmin({ accounts }: { accounts: Account[] }) {
           </div>
           <div className="flex items-center gap-2 text-xs">
             <span>Mặc định (GiB):</span>
-            <input className="input w-20 py-1 text-xs" value={defaultGib} onChange={(e) => setDefaultGib(e.target.value)} />
-            <button type="button" className="btn text-xs py-1" onClick={handleSaveDefaultQuota}>Lưu mặc định</button>
+            <input
+              className="input w-20 py-1 text-xs"
+              aria-label="Hạn mức mặc định (GiB)"
+              placeholder={overview.isLoading ? '…' : ''}
+              disabled={!overview.data || savingDefault}
+              value={displayedDefaultGib}
+              onChange={(e) => setDefaultGibDraft(e.target.value)}
+            />
+            <button
+              type="button"
+              className="btn text-xs py-1"
+              disabled={!overview.data || savingDefault}
+              onClick={handleSaveDefaultQuota}
+            >
+              {savingDefault ? 'Đang lưu…' : 'Lưu mặc định'}
+            </button>
             <button type="button" className="btn text-xs py-1" onClick={refresh}><RefreshCw size={12} /></button>
           </div>
         </div>
@@ -179,15 +215,16 @@ export function StorageAdmin({ accounts }: { accounts: Account[] }) {
               <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#1E3A5F]">Quản lý giới hạn mặc định</span>
-                  <span className="text-xs font-bold text-blue-700">{defaultGib || '0'} GiB</span>
+                  <span className="text-xs font-bold text-blue-700">{displayedDefaultGib || '0'} GiB</span>
                 </div>
                 <input
                   type="range"
                   min={1}
                   max={50}
                   step={1}
-                  value={Math.min(50, Math.max(1, Number(defaultGib) || 10))}
-                  onChange={(e) => setDefaultGib(e.target.value)}
+                  disabled={savingDefault}
+                  value={Math.min(50, Math.max(1, Number(displayedDefaultGib) || 1))}
+                  onChange={(e) => setDefaultGibDraft(e.target.value)}
                   className="w-full accent-[#1E3A5F] cursor-pointer"
                   aria-label="Thanh trượt giới hạn dung lượng mặc định"
                 />
@@ -236,7 +273,14 @@ export function StorageAdmin({ accounts }: { accounts: Account[] }) {
                           value={quotaEdits[u.userId] ?? ''}
                           onChange={(e) => setQuotaEdits((p) => ({ ...p, [u.userId]: e.target.value }))}
                         />
-                        <button type="button" className="btn text-xs py-1 px-2" onClick={() => handleSaveUserQuota(u.userId)}>Cập nhật</button>
+                        <button
+                          type="button"
+                          className="btn text-xs py-1 px-2"
+                          disabled={savingUserId === u.userId}
+                          onClick={() => handleSaveUserQuota(u.userId)}
+                        >
+                          {savingUserId === u.userId ? 'Đang lưu…' : 'Cập nhật'}
+                        </button>
                       </td>
                     </tr>
                   ))}

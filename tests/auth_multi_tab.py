@@ -5,6 +5,7 @@
 """
 import os
 from playwright.sync_api import expect, sync_playwright
+from auth_helper import ensure_lamp_on, login_with_credentials
 
 ORIGIN = os.getenv("ACC_TEST_ORIGIN", "http://127.0.0.1:5179")
 ADMIN_USER = os.getenv("ACC_TEST_ADMIN", "admin")
@@ -17,11 +18,14 @@ def run():
         ctx1 = browser.new_context(viewport={"width": 1280, "height": 800})
         tab1 = ctx1.new_page()
         tab1.goto(ORIGIN + "/login")
+        # Verify lamp starts off (pointer-events none), keyboard Enter turns it on, wrong password shows error
+        expect(tab1.locator("#cord")).to_be_visible()
+        ensure_lamp_on(tab1, use_keyboard=True)
         tab1.get_by_label("Tên đăng nhập hoặc email", exact=True).fill(ADMIN_USER)
-        tab1.get_by_label("Mật khẩu", exact=True).fill(ADMIN_PASS)
+        tab1.get_by_label("Mật khẩu", exact=True).fill("WrongPass!123")
         tab1.get_by_role("button", name="Đăng nhập", exact=True).click()
-        tab1.wait_for_url(ORIGIN + "/")
-        expect(tab1.get_by_role("heading", name="Tổng quan công cụ")).to_be_visible()
+        expect(tab1.get_by_role("alert")).to_be_visible()
+        login_with_credentials(tab1, ORIGIN, ADMIN_USER, ADMIN_PASS)
 
         # Clone tab1 via window.open to copy sessionStorage (same jti)
         with ctx1.expect_page() as p2_info:
@@ -68,11 +72,7 @@ def run():
         # Open an independent context (independent login)
         ctx_indep = browser.new_context(viewport={"width": 1280, "height": 800})
         tab_indep = ctx_indep.new_page()
-        tab_indep.goto(ORIGIN + "/login")
-        tab_indep.get_by_label("Tên đăng nhập hoặc email", exact=True).fill(ADMIN_USER)
-        tab_indep.get_by_label("Mật khẩu", exact=True).fill(ADMIN_PASS)
-        tab_indep.get_by_role("button", name="Đăng nhập", exact=True).click()
-        tab_indep.wait_for_url(ORIGIN + "/")
+        login_with_credentials(tab_indep, ORIGIN, ADMIN_USER, ADMIN_PASS)
 
         # Logout in tab1 -> tab2 (cloned) logs out, tab_indep stays logged in
         tab1.get_by_role("button", name="Đăng xuất", exact=True).click()

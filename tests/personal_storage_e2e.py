@@ -8,6 +8,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
+from auth_helper import login_with_credentials
 
 ORIGIN = os.getenv("ACC_TEST_ORIGIN", "http://127.0.0.1:5179")
 ADMIN_USER = os.getenv("ACC_TEST_ADMIN", "admin")
@@ -28,12 +29,7 @@ def api_call(path, token, method="GET", body=None):
 
 
 def login_ui(page, username, password):
-    page.goto(ORIGIN + "/login")
-    page.get_by_label("Tên đăng nhập hoặc email", exact=True).fill(username)
-    page.get_by_label("Mật khẩu", exact=True).fill(password)
-    page.get_by_role("button", name="Đăng nhập", exact=True).click()
-    page.wait_for_url(ORIGIN + "/")
-    expect(page.get_by_role("heading", name="Tổng quan công cụ")).to_be_visible()
+    login_with_credentials(page, ORIGIN, username, password)
     return page.evaluate("() => sessionStorage.getItem('accoffice_token')")
 
 
@@ -284,6 +280,26 @@ def run():
 
             page_binh.get_by_role("button", name="Bản nháp").click()
             expect(page_binh.get_by_text("Trang 1 / 2")).to_be_visible(timeout=10000)
+
+            # 9. Admin default quota persistence (LIB-008): 10 -> 17 GiB -> reload -> switch tab -> relogin
+            page_admin.goto(ORIGIN + "/admin")
+            page_admin.get_by_role("button", name="Lưu trữ").click()
+            quota_input = page_admin.get_by_label("Hạn mức mặc định (GiB)")
+            quota_slider = page_admin.get_by_label("Thanh trượt giới hạn dung lượng mặc định")
+            expect(quota_input).to_have_value("10")
+            quota_input.fill("17")
+            page_admin.get_by_role("button", name="Lưu mặc định").click()
+            expect(page_admin.get_by_text("Đã cập nhật hạn mức mặc định (17 GiB).")).to_be_visible(timeout=10000)
+
+            page_admin.reload()
+            page_admin.get_by_role("button", name="Lưu trữ").click()
+            expect(page_admin.get_by_label("Hạn mức mặc định (GiB)")).to_have_value("17")
+            expect(page_admin.get_by_label("Thanh trượt giới hạn dung lượng mặc định")).to_have_value("17")
+            expect(page_admin.get_by_text("17 GiB", exact=True).first).to_be_visible()
+
+            page_admin.get_by_role("button", name="Người dùng").click()
+            page_admin.get_by_role("button", name="Lưu trữ").click()
+            expect(page_admin.get_by_label("Hạn mức mặc định (GiB)")).to_have_value("17")
 
             browser.close()
             print("Personal storage E2E (PostgreSQL + real MinIO) PASSED")
