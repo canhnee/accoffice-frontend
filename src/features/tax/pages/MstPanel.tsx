@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Building2, Check, Copy, Download, ExternalLink, Eye, Layers, RotateCcw, Search, User, X } from 'lucide-react';
 import { apiFetch, post } from '@/shared/api/httpClient';
 import { exportRowsToXlsx } from '@/shared/utils/xlsxExport';
@@ -147,25 +148,57 @@ export function MstPanel() {
   const [batchError, setBatchError] = useState('');
   const [batchBusy, setBatchBusy] = useState(false);
   const [detailCode, setDetailCode] = useState<string | null>(null);
+  const [detailAnchor, setDetailAnchor] = useState<HTMLButtonElement | null>(null);
+  const [popoverPos, setPopoverPos] = useState<{ top: number; right: number; openBelow: boolean } | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!detailCode) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDetailCode(null);
+    if (!detailCode || !detailAnchor) {
+      setPopoverPos(null);
+      return;
+    }
+
+    const updatePosition = () => {
+      const rect = detailAnchor.getBoundingClientRect();
+      const openBelow = rect.top < 220;
+      setPopoverPos({
+        top: openBelow ? rect.bottom + 10 : rect.top - 10,
+        right: Math.max(12, window.innerWidth - rect.right),
+        openBelow,
+      });
     };
-    const onClick = (e: MouseEvent) => {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+
+    updatePosition();
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
         setDetailCode(null);
+        setDetailAnchor(null);
       }
     };
+    const onClick = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        popoverRef.current &&
+        !popoverRef.current.contains(target) &&
+        !detailAnchor.contains(target)
+      ) {
+        setDetailCode(null);
+        setDetailAnchor(null);
+      }
+    };
+
     window.addEventListener('keydown', onKey);
     window.addEventListener('mousedown', onClick);
+    window.addEventListener('scroll', updatePosition, true);
+    window.addEventListener('resize', updatePosition);
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('mousedown', onClick);
+      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', updatePosition);
     };
-  }, [detailCode]);
+  }, [detailCode, detailAnchor]);
 
   const orgMst = orgInput.trim();
   const orgValid = /^[0-9]{10}(-[0-9]{3})?$/.test(orgMst);
@@ -500,7 +533,7 @@ export function MstPanel() {
                 {(batchData.elapsedMs / 1000).toFixed(1)}s
               </p>
 
-              <div className="overflow-x-auto overflow-y-visible rounded-lg border border-slate-200 pb-2">
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600">
                     <tr>
@@ -514,7 +547,6 @@ export function MstPanel() {
                   <tbody className="divide-y divide-slate-200 bg-white">
                     {batchData.items.map((item, idx) => {
                       const isDetailOpen = detailCode === item.taxCode;
-                      const openBelow = idx === 0;
                       return (
                         <tr key={item.taxCode} className="hover:bg-slate-50/70 transition-colors">
                           <td className="px-3 py-2.5 font-mono text-slate-500">{idx + 1}</td>
@@ -544,78 +576,32 @@ export function MstPanel() {
                               '—'
                             )}
                           </td>
-                          <td className="relative px-3 py-2.5">
+                          <td className="px-3 py-2.5">
                             <div className="flex items-center justify-between gap-2">
                               <StatusBadge status={item.status || (item.found ? 'NNT đang hoạt động' : undefined)} />
                               {item.found && (
-                                <div className="relative shrink-0" ref={isDetailOpen ? popoverRef : undefined}>
-                                  <button
-                                    type="button"
-                                    aria-label={`Xem chi tiết ${item.taxCode}`}
-                                    aria-expanded={isDetailOpen}
-                                    title="Xem tên viết tắt & tên quốc tế"
-                                    onClick={() => setDetailCode(isDetailOpen ? null : item.taxCode)}
-                                    className={`inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md transition-colors ${
-                                      isDetailOpen
-                                        ? 'bg-[#1E3A5F] text-white'
-                                        : 'text-slate-400 hover:bg-slate-100 hover:text-[#1E3A5F]'
-                                    }`}
-                                  >
-                                    <Eye size={14} />
-                                  </button>
-
-                                  {isDetailOpen && (
-                                    <div
-                                      role="dialog"
-                                      aria-label={`Chi tiết ${item.taxCode}`}
-                                      className={`absolute right-0 z-30 w-80 rounded-xl border border-slate-200/90 bg-white/95 p-3.5 text-left shadow-xl shadow-slate-900/10 backdrop-blur-md ${
-                                        openBelow ? 'top-full mt-2.5' : 'bottom-full mb-2.5'
-                                      }`}
-                                    >
-                                      <span
-                                        aria-hidden
-                                        className={`absolute right-2 h-2.5 w-2.5 rotate-45 border-slate-200/90 bg-white ${
-                                          openBelow
-                                            ? '-top-1.5 border-t border-l'
-                                            : '-bottom-1.5 border-r border-b'
-                                        }`}
-                                      />
-                                      <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2">
-                                        <span className="font-mono text-[11px] font-semibold tracking-wider text-[#1E3A5F]">
-                                          CHI TIẾT · {item.taxCode}
-                                        </span>
-                                        <button
-                                          type="button"
-                                          aria-label="Đóng chi tiết"
-                                          onClick={() => setDetailCode(null)}
-                                          className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                                        >
-                                          <X size={13} />
-                                        </button>
-                                      </div>
-                                      <div className="space-y-2.5 text-xs">
-                                        <div>
-                                          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                                            Tên viết tắt
-                                          </div>
-                                          <div className="mt-0.5 flex items-center justify-between gap-2 font-medium text-slate-800">
-                                            <span>{item.shortName || '—'}</span>
-                                            <CellCopyButton value={item.shortName} label="tên viết tắt" />
-                                          </div>
-                                        </div>
-                                        <div>
-                                          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                                            Tên quốc tế
-                                          </div>
-                                          <div className="mt-0.5 flex items-start justify-between gap-2 font-medium text-slate-800">
-                                            <span className="leading-relaxed">{item.internationalName || '—'}</span>
-                                            <CellCopyButton value={item.internationalName} label="tên quốc tế" />
-                                          </div>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  )}
-                                </div>
+                                <button
+                                  type="button"
+                                  aria-label={`Xem chi tiết ${item.taxCode}`}
+                                  aria-expanded={isDetailOpen}
+                                  title="Xem tên viết tắt & tên quốc tế"
+                                  onClick={(e) => {
+                                    if (isDetailOpen) {
+                                      setDetailCode(null);
+                                      setDetailAnchor(null);
+                                    } else {
+                                      setDetailCode(item.taxCode);
+                                      setDetailAnchor(e.currentTarget);
+                                    }
+                                  }}
+                                  className={`inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md transition-all active:scale-95 ${
+                                    isDetailOpen
+                                      ? 'bg-[#1E3A5F] text-white shadow-sm'
+                                      : 'text-slate-400 hover:bg-slate-100 hover:text-[#1E3A5F]'
+                                  }`}
+                                >
+                                  <Eye size={14} />
+                                </button>
                               )}
                             </div>
                           </td>
@@ -625,6 +611,73 @@ export function MstPanel() {
                   </tbody>
                 </table>
               </div>
+
+              {(() => {
+                const activeItem = detailCode ? batchData.items.find(i => i.taxCode === detailCode) : undefined;
+                if (!activeItem || !popoverPos) return null;
+                return createPortal(
+                  <div
+                    ref={popoverRef}
+                    role="dialog"
+                    aria-label={`Chi tiết ${activeItem.taxCode}`}
+                    style={{
+                      top: popoverPos.top,
+                      right: popoverPos.right,
+                      transform: popoverPos.openBelow ? undefined : 'translateY(-100%)',
+                    }}
+                    className="fixed z-50 w-80 overflow-visible rounded-2xl border border-white/80 bg-white/75 p-4 text-left ring-1 ring-sky-900/10 backdrop-blur-xl backdrop-saturate-150 shadow-[0_20px_48px_-12px_rgba(15,23,42,0.24),inset_0_1px_1px_rgba(255,255,255,0.95),inset_0_-1px_2px_rgba(56,189,248,0.14)]"
+                  >
+                    <span
+                      aria-hidden
+                      className={`pointer-events-none absolute right-2.5 h-2.5 w-2.5 rotate-45 border-white/80 bg-white/80 backdrop-blur-xl ${
+                        popoverPos.openBelow
+                          ? '-top-1.5 border-t border-l'
+                          : '-bottom-1.5 border-r border-b'
+                      }`}
+                    />
+                    <div className="pointer-events-none absolute inset-0 rounded-2xl bg-gradient-to-br from-white/55 via-transparent to-sky-100/25" />
+                    <div className="relative">
+                      <div className="mb-2.5 flex items-center justify-between border-b border-slate-200/70 pb-2">
+                        <span className="font-mono text-[11px] font-semibold tracking-wider text-[#1E3A5F]">
+                          CHI TIẾT · {activeItem.taxCode}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Đóng chi tiết"
+                          onClick={() => {
+                            setDetailCode(null);
+                            setDetailAnchor(null);
+                          }}
+                          className="rounded-md p-0.5 text-slate-500 transition-colors hover:bg-slate-900/5 hover:text-slate-800 active:scale-95"
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                      <div className="space-y-2.5 text-xs">
+                        <div>
+                          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                            Tên viết tắt
+                          </div>
+                          <div className="mt-0.5 flex items-center justify-between gap-2 font-medium text-slate-900">
+                            <span>{activeItem.shortName || '—'}</span>
+                            <CellCopyButton value={activeItem.shortName} label="tên viết tắt" />
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                            Tên quốc tế
+                          </div>
+                          <div className="mt-0.5 flex items-start justify-between gap-2 font-medium text-slate-900">
+                            <span className="leading-relaxed">{activeItem.internationalName || '—'}</span>
+                            <CellCopyButton value={activeItem.internationalName} label="tên quốc tế" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>,
+                  document.body,
+                );
+              })()}
             </div>
           )}
         </div>
