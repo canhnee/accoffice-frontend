@@ -23,39 +23,39 @@ export function AiAdmin({accounts}:{accounts:Account[]}) {
   useEffect(()=>{void refresh();},[refresh]);
   useEffect(()=>{if(!sources.some(s=>s.status==='PENDING'||s.status==='PROCESSING'))return;const timer=window.setInterval(()=>void refresh(),1500);return()=>window.clearInterval(timer);},[sources,refresh]);
   useEffect(()=>{if(!selected)return;void apiFetch<Quota>(`/admin/ai/quotas/${selected}`).then(q=>{setChatQuota(q.chatDailyLimit==null?'':String(q.chatDailyLimit));setOcrQuota(q.ocrDailyLimit==null?'':String(q.ocrDailyLimit));setAiEnabled(q.enabled);}).catch(()=>setError('Không tải được hạn mức tài khoản.'));},[selected]);
-  async function toggle(s:Source){const key=sourceKey(s);setError('');setBusySources(v=>v.includes(key)?v:[...v,key]);try{const kind=s.sourceType||'ARTICLE';await apiFetch(`/admin/ai/knowledge/${kind}/${s.articleId}?enabled=${!s.enabled}`,{method:'PUT'});await refresh();setNotice(!s.enabled?'Đã bật nguồn vào RAG và xếp hàng lập chỉ mục.':'Đã thu hồi nguồn khỏi RAG.');}catch(e){setError(e instanceof Error?e.message:'Không cập nhật được nguồn.');}finally{setBusySources(v=>v.filter(id=>id!==key));}}
-  async function reindex(s:Source){const key=sourceKey(s);setError('');setBusySources(v=>v.includes(key)?v:[...v,key]);try{const kind=s.sourceType||'ARTICLE';await apiFetch(`/admin/ai/knowledge/${kind}/${s.articleId}/reindex`,{method:'POST'});await refresh();setNotice('Đã xếp hàng lập chỉ mục lại.');}catch(e){setError(e instanceof Error?e.message:'Không lập chỉ mục được.');}finally{setBusySources(v=>v.filter(id=>id!==key));}}
+  async function toggle(s:Source){const key=sourceKey(s);setError('');setBusySources(v=>v.includes(key)?v:[...v,key]);try{const kind=s.sourceType||'ARTICLE';await apiFetch(`/admin/ai/knowledge/${kind}/${s.articleId}?enabled=${!s.enabled}`,{method:'PUT'});await refresh();setNotice(!s.enabled?'Đã bật tài liệu và xếp hàng nạp vào AI.':'Đã tắt tài liệu khỏi kho AI.');}catch(e){setError(e instanceof Error?e.message:'Không cập nhật được tài liệu.');}finally{setBusySources(v=>v.filter(id=>id!==key));}}
+  async function reindex(s:Source){const key=sourceKey(s);setError('');setBusySources(v=>v.includes(key)?v:[...v,key]);try{const kind=s.sourceType||'ARTICLE';await apiFetch(`/admin/ai/knowledge/${kind}/${s.articleId}/reindex`,{method:'POST'});await refresh();setNotice('Đã gửi yêu cầu nạp lại dữ liệu cho AI.');}catch(e){setError(e instanceof Error?e.message:'Không nạp lại được tài liệu.');}finally{setBusySources(v=>v.filter(id=>id!==key));}}
   async function batchToggle(enable:boolean){
     const targets=filteredSources.filter(s=>s.enabled!==enable);
     if(!targets.length)return;
     setError('');
-    setBatchProgress({done:0,total:targets.length,label:enable?'Đang bật nguồn vào RAG':'Đang tắt nguồn khỏi RAG'});
+    setBatchProgress({done:0,total:targets.length,label:enable?'Đang bật tài liệu cho AI':'Đang tắt tài liệu khỏi kho AI'});
     let done=0;
     for(const s of targets){
       const kind=s.sourceType||'ARTICLE';
       try{await apiFetch(`/admin/ai/knowledge/${kind}/${s.articleId}?enabled=${enable}`,{method:'PUT'});}catch{ /* continue remaining */ }
       done++;
-      setBatchProgress({done,total:targets.length,label:enable?'Đang bật nguồn vào RAG':'Đang tắt nguồn khỏi RAG'});
+      setBatchProgress({done,total:targets.length,label:enable?'Đang bật tài liệu cho AI':'Đang tắt tài liệu khỏi kho AI'});
     }
     setBatchProgress(null);
     await refresh();
-    setNotice(enable?`Đã bật ${targets.length} nguồn vào RAG. Hệ thống đang lập chỉ mục tự động.`:`Đã thu hồi ${targets.length} nguồn khỏi RAG.`);
+    setNotice(enable?`Đã bật ${targets.length} tài liệu. Hệ thống đang đọc và nạp vào AI.`:`Đã tắt ${targets.length} tài liệu khỏi kho AI.`);
   }
   async function batchReindex(){
     const targets=filteredSources.filter(s=>s.enabled&&s.status!=='PENDING'&&s.status!=='PROCESSING');
     if(!targets.length)return;
     setError('');
-    setBatchProgress({done:0,total:targets.length,label:'Đang gửi yêu cầu lập chỉ mục lại'});
+    setBatchProgress({done:0,total:targets.length,label:'Đang gửi yêu cầu nạp lại cho AI'});
     let done=0;
     for(const s of targets){
       const kind=s.sourceType||'ARTICLE';
       try{await apiFetch(`/admin/ai/knowledge/${kind}/${s.articleId}/reindex`,{method:'POST'});}catch{ /* continue remaining */ }
       done++;
-      setBatchProgress({done,total:targets.length,label:'Đang gửi yêu cầu lập chỉ mục lại'});
+      setBatchProgress({done,total:targets.length,label:'Đang gửi yêu cầu nạp lại cho AI'});
     }
     setBatchProgress(null);
     await refresh();
-    setNotice(`Đã gửi yêu cầu lập chỉ mục lại ${targets.length} nguồn.`);
+    setNotice(`Đã gửi yêu cầu nạp lại ${targets.length} tài liệu cho AI.`);
   }
   const filteredSources=useMemo(()=>{
     const q=sourceQuery.trim().toLowerCase();
@@ -84,24 +84,24 @@ export function AiAdmin({accounts}:{accounts:Account[]}) {
       <section className="rounded-xl border border-slate-200 bg-white p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-semibold">Nguồn kho kiến thức (RAG)</h2>
-            <p className="mt-1 text-xs text-slate-500">Chọn bài hướng dẫn hoặc tệp kho chung/nội bộ (PDF, Word, TXT, MD, CSV) để AI tra cứu khi trả lời.</p>
+            <h2 className="font-semibold">Kho tài liệu cho AI</h2>
+            <p className="mt-1 text-xs text-slate-500">Chọn bài hướng dẫn hoặc tệp kho chung/nội bộ (PDF, Word, TXT, MD, CSV) để AI đọc và trả lời theo tài liệu công ty.</p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700">{readyCount} sẵn sàng</span>
-            {processingCount>0&&<span className="rounded-full bg-sky-50 px-2.5 py-1 font-medium text-sky-700">{processingCount} đang lập chỉ mục</span>}
-            <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-600">{sources.length} tổng nguồn</span>
+            <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700">{readyCount} đã nạp</span>
+            {processingCount>0&&<span className="rounded-full bg-sky-50 px-2.5 py-1 font-medium text-sky-700">{processingCount} đang đọc</span>}
+            <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-600">{sources.length} tài liệu</span>
           </div>
         </div>
 
         {(batchProgress || processingCount > 0) && (
           <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50/70 p-3">
             <div className="flex items-center justify-between text-xs font-medium text-[#1E3A5F]">
-              <span>{batchProgress ? `${batchProgress.label} (${batchProgress.done}/${batchProgress.total})` : `Đang lập chỉ mục tài liệu (${readyCount}/${enabledCount} sẵn sàng)`}</span>
+              <span>{batchProgress ? `${batchProgress.label} (${batchProgress.done}/${batchProgress.total})` : `Đang đọc & nạp tài liệu vào AI (${readyCount}/${enabledCount} hoàn tất)`}</span>
               <span>{indexPct}%</span>
             </div>
-            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-sky-100">
-              <div className="h-full rounded-full bg-[#1E3A5F] transition-all duration-300" style={{width:`${Math.max(8,indexPct)}%`}}/>
+            <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-sky-100">
+              <div className="helix-spiral-bar h-full rounded-full transition-all duration-300" style={{width:`${Math.max(10,indexPct)}%`}}/>
             </div>
           </div>
         )}
@@ -124,7 +124,7 @@ export function AiAdmin({accounts}:{accounts:Account[]}) {
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className="btn primary text-xs" disabled={disabledInView===0||batchProgress!==null} onClick={()=>void batchToggle(true)}>Bật tất cả ({disabledInView})</button>
             <button type="button" className="btn text-xs" disabled={enabledInView===0||batchProgress!==null} onClick={()=>void batchToggle(false)}>Tắt tất cả ({enabledInView})</button>
-            <button type="button" className="btn text-xs" disabled={enabledInView===0||batchProgress!==null} onClick={()=>void batchReindex()}>Lập chỉ mục lại</button>
+            <button type="button" className="btn text-xs" disabled={enabledInView===0||batchProgress!==null} onClick={()=>void batchReindex()}>Nạp lại tất cả</button>
           </div>
         </div>
 
@@ -135,31 +135,38 @@ export function AiAdmin({accounts}:{accounts:Account[]}) {
             const key=sourceKey(s);
             const busy=busySources.includes(key)||batchProgress!==null;
             const indexing=s.status==='PENDING'||s.status==='PROCESSING';
-            const badge=s.status==='READY'?{cls:'bg-emerald-50 text-emerald-700',text:`Sẵn sàng · ${s.chunkCount} đoạn`}
-              :s.status==='PROCESSING'?{cls:'bg-sky-50 text-sky-700',text:'Đang lập chỉ mục…'}
-              :s.status==='PENDING'?{cls:'bg-sky-50 text-sky-700',text:'Đang chờ xử lý…'}
-              :s.status==='FAILED'?{cls:'bg-rose-50 text-rose-700',text:`Lỗi${s.lastError?` · ${s.lastError}`:''}`}
+            const badge=s.status==='READY'?{cls:'bg-emerald-50 text-emerald-700',text:`AI đã đọc · ${s.chunkCount} đoạn`}
+              :s.status==='PROCESSING'?{cls:'bg-sky-50 text-sky-700',text:'Đang đọc & nạp vào AI…'}
+              :s.status==='PENDING'?{cls:'bg-sky-50 text-sky-700',text:'Chờ AI đọc…'}
+              :s.status==='FAILED'?{cls:'bg-rose-50 text-rose-700',text:`Lỗi đọc tệp${s.lastError?` · ${s.lastError}`:''}`}
               :s.status==='REVOKED'?{cls:'bg-slate-100 text-slate-500',text:'Đã tắt'}
               :{cls:'bg-slate-100 text-slate-500',text:'Chưa bật'};
             return (
-              <div key={key} data-testid="ai-knowledge-source" data-source-status={s.status} className="flex flex-wrap items-center gap-3 py-2.5">
-                <div className="min-w-48 flex-1">
-                  <div className="flex items-center gap-2 text-sm font-medium text-slate-900">
-                    <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${s.sourceType==='FILE'?'bg-sky-50 text-sky-700':'bg-slate-100 text-slate-600'}`}>{s.sourceType==='FILE'?'Tệp kho':'Hướng dẫn'}</span>
-                    <span className="truncate">{s.title}</span>
+              <div key={key} data-testid="ai-knowledge-source" data-source-status={s.status} className="py-2.5">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="min-w-48 flex-1">
+                    <div className="flex items-center gap-2 text-sm font-medium text-slate-900">
+                      <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${s.sourceType==='FILE'?'bg-sky-50 text-sky-700':'bg-slate-100 text-slate-600'}`}>{s.sourceType==='FILE'?'Tệp kho':'Hướng dẫn'}</span>
+                      <span className="truncate">{s.title}</span>
+                    </div>
+                    <div role="status" aria-live="polite" className="mt-1 flex items-center gap-2">
+                      {indexing&&<span aria-hidden className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#1E3A5F] border-t-transparent"/>}
+                      <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.cls}`}>{badge.text}</span>
+                    </div>
                   </div>
-                  <div role="status" aria-live="polite" className="mt-1 flex items-center gap-2">
-                    <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${badge.cls}`}>{badge.text}</span>
-                    {indexing&&<span className="h-1.5 w-24 overflow-hidden rounded-full bg-sky-100"><span className="block h-full w-1/2 animate-pulse rounded-full bg-[#1E3A5F]"/></span>}
-                  </div>
+                  <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
+                    <input type="checkbox" checked={s.enabled} disabled={busy} aria-label={"Cho AI tra cứu: "+s.title} onChange={()=>void toggle(s)} className="accent-[#1E3A5F]"/>
+                    Cho AI tra cứu
+                  </label>
+                  <button className="btn text-xs" disabled={!s.enabled||busy||indexing} onClick={()=>void reindex(s)}>
+                    {s.status==='FAILED'?'Thử nạp lại':'Nạp lại cho AI'}
+                  </button>
                 </div>
-                <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
-                  <input type="checkbox" checked={s.enabled} disabled={busy} aria-label={"Dùng cho RAG: "+s.title} onChange={()=>void toggle(s)} className="accent-[#1E3A5F]"/>
-                  Dùng cho RAG
-                </label>
-                <button className="btn text-xs" disabled={!s.enabled||busy||indexing} onClick={()=>void reindex(s)}>
-                  {s.status==='FAILED'?'Thử lại':'Lập chỉ mục lại'}
-                </button>
+                {indexing&&(
+                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-sky-100">
+                    <div className={`helix-spiral-bar h-full rounded-full transition-all duration-500 ${s.status==='PROCESSING'?'w-3/4':'w-1/3'}`}/>
+                  </div>
+                )}
               </div>
             );
           })}

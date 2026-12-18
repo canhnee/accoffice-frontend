@@ -19,6 +19,24 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes helixSpiral {
+  0% { background-position: 0 0; }
+  100% { background-position: 32px 0; }
+}
+
+.helix-spiral-bar {
+  background-image: repeating-linear-gradient(
+    -55deg,
+    #1E3A5F 0px,
+    #1E3A5F 8px,
+    #3B82F6 8px,
+    #60A5FA 16px,
+    #1E3A5F 16px
+  );
+  background-size: 32px 100%;
+  animation: helixSpiral 0.85s linear infinite;
+}
+
 @layer components {
   .view-enter {
     animation: viewEnter 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
