@@ -262,7 +262,7 @@ export function MstPanel() {
           className={`btn text-xs ${tab === 'organization' ? 'primary' : ''}`}
           onClick={() => setTab('organization')}
         >
-          <Building2 size={14} /> Người nộp thuế (Doanh nghiệp)
+          <Building2 size={14} /> Doanh nghiệp
         </button>
         <button
           type="button"
@@ -271,7 +271,7 @@ export function MstPanel() {
           className={`btn text-xs ${tab === 'individual' ? 'primary' : ''}`}
           onClick={() => setTab('individual')}
         >
-          <User size={14} /> Người nộp thuế TNCN (Cá nhân)
+          <User size={14} /> Cá nhân (TNCN)
         </button>
         <button
           type="button"
@@ -280,7 +280,7 @@ export function MstPanel() {
           className={`btn text-xs ${tab === 'batch' ? 'primary' : ''}`}
           onClick={() => setTab('batch')}
         >
-          <Layers size={14} /> Tra cứu hàng loạt (Gộp)
+          <Layers size={14} /> Tra cứu hàng loạt
         </button>
       </div>
 
