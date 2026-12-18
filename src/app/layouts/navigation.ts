@@ -1,6 +1,5 @@
 import {
   Building2,
-  Bot,
   BookOpen,
   Calculator,
   Download,
@@ -32,7 +31,7 @@ export const home = { path: '/', label: 'Tổng quan', icon: Home };
 export const account = { path: '/account', label: 'Tài khoản', icon: UserRound };
 
 export type DeskItem = {
-  id: 'tax' | 'documents' | 'einvoice' | 'signing' | 'library' | 'ai';
+  id: 'tax' | 'documents' | 'einvoice' | 'signing' | 'library';
   code: string;
   path: string;
   label: string;
@@ -60,7 +59,6 @@ export type WorkbenchTool = {
 };
 
 export const DESKS: DeskItem[] = [
-  { id: 'ai', code: 'AI', path: '/ai', label: 'Trợ lý AI', shortName: 'Trợ lý AI', icon: Bot, status: 'partial', statusLabel: 'AI Core', wave: 'Mở rộng', description: 'Hỏi đáp kế toán và tra cứu kiến thức nội bộ có nguồn.' },
   { id: 'tax', code: 'TAX', path: '/tax', label: 'Thuế, MST & BHXH', shortName: 'Thuế & MST', icon: Calculator, status: 'partial', statusLabel: '6 công cụ', wave: 'Đợt 2', description: 'Tính VAT xuôi/ngược, đơn giá, TNDN, tra cứu MST, BHXH 2 cấp và nhập CSV.' },
   { id: 'documents', code: 'DOC', path: '/documents', label: 'Phiếu & Hợp đồng', shortName: 'Biểu mẫu', icon: FileText, status: 'partial', statusLabel: 'Phiếu và hợp đồng', wave: 'Đợt 4', description: 'Mẫu Word, nhận diện trường điền tự động, hợp đồng bảng giá, xuất và in.' },
   { id: 'einvoice', code: 'INV', path: '/einvoice', label: 'Hóa đơn điện tử', shortName: 'Hóa đơn', icon: Receipt, status: 'partial', statusLabel: 'Album mẫu & báo giá', wave: 'Đợt 6', description: 'Album mẫu hóa đơn & báo giá theo nhà cung cấp; TK01-MS và tải hàng loạt chờ MS-Invoice.' },
