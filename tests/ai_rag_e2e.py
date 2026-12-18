@@ -81,8 +81,10 @@ def run():
             page.get_by_test_id("ai-send").click()
             expect(page.get_by_test_id("ai-assistant-message").last).to_contain_text("HELIX_E2E_MOCK_OK", timeout=15000)
             expect(page.get_by_text("Nguồn tham khảo").last).to_be_visible(timeout=15000)
-            expect(page.get_by_text(updated_marker, exact=False).last).to_be_visible()
-            page.get_by_role("button", name="Mở nguồn gốc").first.click()
+            source_card = page.locator("details").filter(has_text=updated_marker).last
+            expect(source_card).to_be_visible()
+            source_card.locator("summary").click()
+            source_card.get_by_role("button", name="Mở nguồn gốc").click()
             page.wait_for_url("**/library**", timeout=10000)
 
             conversations = api(page, "/ai/conversations")

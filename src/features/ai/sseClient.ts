@@ -1,6 +1,7 @@
 export type AiTerminalEvent =
   | { type: 'done'; payload: Record<string, unknown> }
   | { type: 'duplicate'; payload: Record<string, unknown> }
+  | { type: 'source_invalidated'; payload: Record<string, unknown> }
   | { type: 'error'; payload: Record<string, unknown> };
 
 export class AiStreamError extends Error {
@@ -52,7 +53,7 @@ export async function readAiEventStream(body: ReadableStream<Uint8Array>, handle
       handlers.delta(typeof value === 'string' ? value : String(value ?? ''));
       return;
     }
-    if (name === 'done' || name === 'duplicate' || name === 'error') {
+    if (name === 'done' || name === 'duplicate' || name === 'source_invalidated' || name === 'error') {
       const payload = value && typeof value === 'object' ? value as Record<string, unknown> : { message: String(value ?? '') };
       const terminal: AiTerminalEvent = { type: name, payload };
       terminalState.value = terminal;

@@ -64,6 +64,12 @@ test('duplicate is a terminal event and does not wait for EOF', async () => {
   assert.equal(result.payload.messageId, 'm2');
 });
 
+test('source invalidation is terminal and is delivered to the UI contract', async () => {
+  const result = await readAiEventStream(streamFrom(['event:source_invalidated\ndata:{"status":"FAILED","messageId":"m3"}\n\n']), { delta() {}, terminal() {} });
+  assert.equal(result.type, 'source_invalidated');
+  assert.equal(result.payload.status, 'FAILED');
+});
+
 test('error event is terminal and reports a safe error', async () => {
   await assert.rejects(
     readAiEventStream(streamFrom(['event:error\ndata:{"code":"UPSTREAM","message":"Gateway unavailable"}\n\n']), { delta() {}, terminal() {} }),

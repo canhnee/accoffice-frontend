@@ -94,6 +94,13 @@ export function AiPage() {
           setError(message);
           return;
         }
+        if(event.type==='source_invalidated'){
+          sessionStorage.removeItem(draftKey(id));
+          setMessages(v=>v.filter(m=>m.id!==localBot.id));
+          setError('Nguồn tham khảo đã bị thu hồi trong lúc trả lời. Câu trả lời đã bị hủy và không được lưu.');
+          void loadMessages(id,epoch,requestId);
+          return;
+        }
         if(event.type==='duplicate')return;
         const status=event.payload.status==='STOPPED'?'STOPPED':'COMPLETED';
         const sources=Array.isArray(event.payload.sources)?event.payload.sources as Message['sources']:undefined;

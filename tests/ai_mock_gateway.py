@@ -6,6 +6,7 @@ import time
 HOST = "127.0.0.1"
 PORT = 18242
 MODELS = ["mock-chat", "mock-ocr", "mock-embed"]
+REQUESTS = []
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -26,11 +27,16 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/v1/models":
             return self.send_json(200, {"data": [{"id": model, "object": "model"} for model in MODELS]})
+        if self.path == "/__test__/requests":
+            return self.send_json(200, {"requests": REQUESTS})
         return self.send_json(404, {"error": {"message": "not found"}})
 
     def do_POST(self):
         size = int(self.headers.get("Content-Length", "0"))
         request = json.loads(self.rfile.read(size) or b"{}")
+        if self.path in ("/v1/chat/completions", "/v1/embeddings"):
+            REQUESTS.append(request)
+            del REQUESTS[:-100]
         if self.path == "/v1/embeddings":
             return self.send_json(200, {
                 "data": [{"embedding": [0.25, 0.75]}],
