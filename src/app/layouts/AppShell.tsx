@@ -19,6 +19,7 @@ import { Brand } from './Brand';
 import { CommandPalette } from './CommandPalette';
 import { DESKS, account, getPaths, home, savePaths, toolsFor, workbenchFor } from './navigation';
 import { TabLocation } from './TabLocation';
+import { AiFloatingWidget } from '@/features/ai/AiFloatingWidget';
 
 type TabEntry = { path: string; label: string; href: string; views: string[] };
 const overview: TabEntry = { path: '/', label: 'Tổng quan', href: '/', views: ['/'] };
@@ -399,6 +400,8 @@ export function AppShell({ pages }: { pages: RouteObject[] }) {
           );
         })}
       </main>
+
+      {pathname !== '/ai' && <AiFloatingWidget />}
     </div>
   );
 }
