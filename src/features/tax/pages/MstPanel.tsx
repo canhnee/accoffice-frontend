@@ -67,25 +67,27 @@ function parseUniqueCodes(raw: string): string[] {
   return out;
 }
 
-function statusBadgeClass(status: string): string {
+function statusTone(status: string): { dot: string; text: string } {
   const s = status.toLowerCase();
   if (s.includes('tạm ngừng') || s.includes('tạm nghỉ') || s.includes('tạm ngưng')) {
-    return 'border-amber-200 bg-amber-50 text-amber-800';
+    return { dot: 'bg-amber-500', text: 'text-amber-700' };
   }
   if (s.includes('ngừng') || s.includes('ngưng') || s.includes('không hoạt động') || s.includes('đóng') || s.includes('chấm dứt') || s.includes('giải thể') || s.includes('bỏ địa chỉ')) {
-    return 'border-rose-200 bg-rose-50 text-rose-700';
+    return { dot: 'bg-rose-500', text: 'text-rose-700' };
   }
   if (s.includes('đang hoạt động')) {
-    return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+    return { dot: 'bg-emerald-500', text: 'text-emerald-700' };
   }
-  return 'border-slate-200 bg-slate-50 text-slate-600';
+  return { dot: 'bg-slate-400', text: 'text-slate-600' };
 }
 
 function StatusBadge({ status }: { status?: string }) {
   if (!status) return <span className="text-slate-400">—</span>;
+  const tone = statusTone(status);
   return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusBadgeClass(status)}`}>
-      {status}
+    <span className={`inline-flex items-baseline gap-1.5 text-xs font-medium ${tone.text}`}>
+      <span aria-hidden className={`inline-block h-1.5 w-1.5 shrink-0 translate-y-[-1px] rounded-full ${tone.dot}`} />
+      <span>{status}</span>
     </span>
   );
 }
@@ -507,7 +509,6 @@ export function MstPanel() {
                       <th className="border-b border-slate-200 px-3 py-2">Tên công ty</th>
                       <th className="border-b border-slate-200 px-3 py-2">Địa chỉ</th>
                       <th className="border-b border-slate-200 px-3 py-2">Trạng thái</th>
-                      <th className="w-16 border-b border-slate-200 px-2.5 py-2 text-center">Chi tiết</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 bg-white">
@@ -543,83 +544,80 @@ export function MstPanel() {
                               '—'
                             )}
                           </td>
-                          <td className="px-3 py-2.5">
-                            <StatusBadge status={item.status || (item.found ? 'NNT đang hoạt động' : undefined)} />
-                          </td>
-                          <td className="relative px-2.5 py-2.5 text-center">
-                            {item.found ? (
-                              <div className="relative inline-block" ref={isDetailOpen ? popoverRef : undefined}>
-                                <button
-                                  type="button"
-                                  aria-label={`Xem chi tiết ${item.taxCode}`}
-                                  aria-expanded={isDetailOpen}
-                                  title="Xem tên viết tắt & tên quốc tế"
-                                  onClick={() => setDetailCode(isDetailOpen ? null : item.taxCode)}
-                                  className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border transition-all ${
-                                    isDetailOpen
-                                      ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white shadow-sm'
-                                      : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50 hover:text-[#1E3A5F]'
-                                  }`}
-                                >
-                                  <Eye size={14} />
-                                </button>
-
-                                {isDetailOpen && (
-                                  <div
-                                    role="dialog"
-                                    aria-label={`Chi tiết ${item.taxCode}`}
-                                    className={`absolute right-0 z-30 w-80 rounded-2xl border border-slate-200/90 bg-white/95 p-3.5 text-left shadow-xl shadow-slate-900/10 backdrop-blur-md ${
-                                      openBelow ? 'top-full mt-2.5' : 'bottom-full mb-2.5'
+                          <td className="relative px-3 py-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <StatusBadge status={item.status || (item.found ? 'NNT đang hoạt động' : undefined)} />
+                              {item.found && (
+                                <div className="relative shrink-0" ref={isDetailOpen ? popoverRef : undefined}>
+                                  <button
+                                    type="button"
+                                    aria-label={`Xem chi tiết ${item.taxCode}`}
+                                    aria-expanded={isDetailOpen}
+                                    title="Xem tên viết tắt & tên quốc tế"
+                                    onClick={() => setDetailCode(isDetailOpen ? null : item.taxCode)}
+                                    className={`inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md transition-colors ${
+                                      isDetailOpen
+                                        ? 'bg-[#1E3A5F] text-white'
+                                        : 'text-slate-400 hover:bg-slate-100 hover:text-[#1E3A5F]'
                                     }`}
                                   >
-                                    {/* Speech-bubble pointer */}
-                                    <span
-                                      aria-hidden
-                                      className={`absolute right-2.5 h-3 w-3 rotate-45 border-slate-200/90 bg-white ${
-                                        openBelow
-                                          ? '-top-1.5 border-t border-l'
-                                          : '-bottom-1.5 border-r border-b'
+                                    <Eye size={14} />
+                                  </button>
+
+                                  {isDetailOpen && (
+                                    <div
+                                      role="dialog"
+                                      aria-label={`Chi tiết ${item.taxCode}`}
+                                      className={`absolute right-0 z-30 w-80 rounded-xl border border-slate-200/90 bg-white/95 p-3.5 text-left shadow-xl shadow-slate-900/10 backdrop-blur-md ${
+                                        openBelow ? 'top-full mt-2.5' : 'bottom-full mb-2.5'
                                       }`}
-                                    />
-                                    <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2">
-                                      <span className="font-mono text-[11px] font-semibold tracking-wider text-[#1E3A5F]">
-                                        CHI TIẾT · {item.taxCode}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        aria-label="Đóng chi tiết"
-                                        onClick={() => setDetailCode(null)}
-                                        className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                                      >
-                                        <X size={13} />
-                                      </button>
-                                    </div>
-                                    <div className="space-y-2.5 text-xs">
-                                      <div>
-                                        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                                          Tên viết tắt
+                                    >
+                                      <span
+                                        aria-hidden
+                                        className={`absolute right-2 h-2.5 w-2.5 rotate-45 border-slate-200/90 bg-white ${
+                                          openBelow
+                                            ? '-top-1.5 border-t border-l'
+                                            : '-bottom-1.5 border-r border-b'
+                                        }`}
+                                      />
+                                      <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2">
+                                        <span className="font-mono text-[11px] font-semibold tracking-wider text-[#1E3A5F]">
+                                          CHI TIẾT · {item.taxCode}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          aria-label="Đóng chi tiết"
+                                          onClick={() => setDetailCode(null)}
+                                          className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                                        >
+                                          <X size={13} />
+                                        </button>
+                                      </div>
+                                      <div className="space-y-2.5 text-xs">
+                                        <div>
+                                          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                            Tên viết tắt
+                                          </div>
+                                          <div className="mt-0.5 flex items-center justify-between gap-2 font-medium text-slate-800">
+                                            <span>{item.shortName || '—'}</span>
+                                            <CellCopyButton value={item.shortName} label="tên viết tắt" />
+                                          </div>
                                         </div>
-                                        <div className="mt-0.5 flex items-center justify-between gap-2 font-medium text-slate-800">
-                                          <span>{item.shortName || '—'}</span>
-                                          <CellCopyButton value={item.shortName} label="tên viết tắt" />
+                                        <div>
+                                          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                            Tên quốc tế
+                                          </div>
+                                          <div className="mt-0.5 flex items-start justify-between gap-2 font-medium text-slate-800">
+                                            <span className="leading-relaxed">{item.internationalName || '—'}</span>
+                                            <CellCopyButton value={item.internationalName} label="tên quốc tế" />
+                                          </div>
                                         </div>
                                       </div>
-                                      <div>
-                                        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                                          Tên quốc tế
-                                        </div>
-                                        <div className="mt-0.5 flex items-start justify-between gap-2 font-medium text-slate-800">
-                                          <span className="leading-relaxed">{item.internationalName || '—'}</span>
-                                          <CellCopyButton value={item.internationalName} label="tên quốc tế" />
-                                        </div>
-                                      </div>
                                     </div>
-                                  </div>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="text-slate-300">—</span>
-                            )}
+                                  )}
+                                </div>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
