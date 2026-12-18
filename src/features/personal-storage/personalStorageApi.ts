@@ -60,6 +60,8 @@ export type UploadSessionResponse = {
 };
 
 export type TrashListResponse = {
+  totalPages: number;
+  totalElements: number;
   folders: PersonalFolder[];
   files: PersonalFile[];
 };
@@ -279,8 +281,8 @@ export function movePersonalToTrash(payload: { fileIds?: number[]; folderIds?: n
   });
 }
 
-export function fetchPersonalTrash() {
-  return apiFetch<TrashListResponse>('/me/trash');
+export function fetchPersonalTrash(page: number) {
+  return apiFetch<TrashListResponse>(`/me/trash?page=${page}&size=20`);
 }
 
 export function restorePersonalTrash(

@@ -281,12 +281,31 @@ def run():
             page_binh.get_by_role("button", name="Bản nháp").click()
             expect(page_binh.get_by_text("Trang 1 / 2")).to_be_visible(timeout=10000)
 
+            # One folder and its 21 files share the same trash pagination.
+            status, _ = api_call("/me/trash", binh_tok, "POST", {"folderIds": [sub_id]})
+            assert status == 200
+            page_binh.get_by_role("button", name="Thùng rác", exact=True).click()
+            expect(page_binh.get_by_text("Trang 1 / 2")).to_be_visible()
+            page_binh.get_by_role("button", name="Sau", exact=True).click()
+            expect(page_binh.get_by_text("Trang 2 / 2")).to_be_visible()
+            expect(page_binh.get_by_text("SubDraft-00.draft.json", exact=True)).to_be_visible()
+
             # 9. Admin default quota persistence (LIB-008): 10 -> 17 GiB -> reload -> switch tab -> relogin
             page_admin.goto(ORIGIN + "/admin")
             page_admin.get_by_role("button", name="Lưu trữ").click()
             quota_input = page_admin.get_by_label("Hạn mức mặc định (GiB)")
             quota_slider = page_admin.get_by_label("Thanh trượt giới hạn dung lượng mặc định")
             expect(quota_input).to_have_value("10")
+            save_default = page_admin.get_by_role("button", name="Lưu mặc định")
+            quota_input.fill("   ")
+            expect(save_default).to_be_disabled()
+            row = page_admin.locator("tr").filter(has_text="Cập nhật").first
+            row.locator("input").fill("")
+            expect(row.get_by_role("button", name="Cập nhật")).to_be_disabled()
+            for value in ("0", "75.5"):
+                quota_input.fill(value)
+                expect(save_default).to_be_enabled()
+                expect(quota_slider).to_have_value(value)
             quota_input.fill("17")
             page_admin.get_by_role("button", name="Lưu mặc định").click()
             expect(page_admin.get_by_text("Đã cập nhật hạn mức mặc định (17 GiB).")).to_be_visible(timeout=10000)

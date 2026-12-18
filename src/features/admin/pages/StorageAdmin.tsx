@@ -22,8 +22,16 @@ import type { Account } from './Users';
 const GIB = 1024 * 1024 * 1024;
 
 function formatGibInput(bytes: number): string {
-  const gib = bytes / GIB;
-  return Number.isInteger(gib) ? String(gib) : gib.toFixed(1);
+  return String(bytes / GIB);
+}
+
+function parseQuota(raw: string) {
+  const gib = Number(raw);
+  const bytes = Math.round(gib * GIB);
+  if (!raw.trim() || gib < 0 || !Number.isSafeInteger(bytes) || (gib > 0 && bytes === 0)) {
+    throw new Error('Nhập hạn mức GiB hợp lệ. Nhập 0 nếu muốn ngừng cấp dung lượng.');
+  }
+  return bytes;
 }
 
 export function StorageAdmin({ accounts }: { accounts: Account[] }) {
@@ -58,14 +66,17 @@ export function StorageAdmin({ accounts }: { accounts: Account[] }) {
   const serverDefaultGib = overview.data ? formatGibInput(overview.data.defaultQuotaBytes) : '';
   const displayedDefaultGib = defaultGibDraft ?? serverDefaultGib;
 
+  const sliderMax = Math.max(50, Math.ceil(Number(serverDefaultGib) || 0),
+    Number.isFinite(Number(displayedDefaultGib)) ? Math.ceil(Number(displayedDefaultGib)) : 0);
+
   async function handleSaveDefaultQuota() {
     setError('');
     setNotice('');
     setSavingDefault(true);
     try {
-      const val = Number(displayedDefaultGib);
-      if (!Number.isFinite(val) || val < 0) throw new Error('Nhập số GiB hợp lệ (>= 0).');
-      await updateAdminDefaultQuota(Math.round(val * GIB));
+      const bytes = parseQuota(displayedDefaultGib);
+      await updateAdminDefaultQuota(bytes);
+      const val = formatGibInput(bytes);
       setDefaultGibDraft(null);
       setNotice(`Đã cập nhật hạn mức mặc định (${val} GiB).`);
       refresh();
@@ -81,9 +92,7 @@ export function StorageAdmin({ accounts }: { accounts: Account[] }) {
     setNotice('');
     setSavingUserId(userId);
     try {
-      const val = Number(quotaEdits[userId] ?? '');
-      if (!Number.isFinite(val) || val < 0) throw new Error('Nhập số GiB hợp lệ (>= 0).');
-      await updateAdminUserQuota(userId, Math.round(val * GIB));
+      await updateAdminUserQuota(userId, parseQuota(quotaEdits[userId] ?? ''));
       setQuotaEdits((p) => {
         const next = { ...p };
         delete next[userId];
@@ -181,7 +190,7 @@ export function StorageAdmin({ accounts }: { accounts: Account[] }) {
             <button
               type="button"
               className="btn text-xs py-1"
-              disabled={!overview.data || savingDefault}
+              disabled={!overview.data || savingDefault || !displayedDefaultGib.trim()}
               onClick={handleSaveDefaultQuota}
             >
               {savingDefault ? 'Đang lưu…' : 'Lưu mặc định'}
@@ -219,20 +228,18 @@ export function StorageAdmin({ accounts }: { accounts: Account[] }) {
                 </div>
                 <input
                   type="range"
-                  min={1}
-                  max={50}
-                  step={1}
+                  min={0}
+                  max={sliderMax}
+                  step="any"
                   disabled={savingDefault}
-                  value={Math.min(50, Math.max(1, Number(displayedDefaultGib) || 1))}
-                  onChange={(e) => setDefaultGibDraft(e.target.value)}
+                  value={Math.max(0, Number(displayedDefaultGib) || 0)}
+                  onChange={(e) => setDefaultGibDraft(String(Math.round(Number(e.target.value) * 100) / 100))}
                   className="w-full accent-[#1E3A5F] cursor-pointer"
                   aria-label="Thanh trượt giới hạn dung lượng mặc định"
                 />
                 <div className="flex justify-between text-[11px] text-slate-400">
-                  <span>1 GiB</span>
-                  <span>10 GiB</span>
-                  <span>25 GiB</span>
-                  <span>50 GiB</span>
+                  <span>0 GiB</span>
+                  <span>{sliderMax} GiB</span>
                 </div>
                 <p className="text-[11px] text-slate-500">
                   Áp dụng làm hạn mức mặc định cho tài khoản mới hoặc tài khoản chưa đặt ngoại lệ. Không hiển thị tên/nội dung tệp riêng của nhân viên.
@@ -276,7 +283,7 @@ export function StorageAdmin({ accounts }: { accounts: Account[] }) {
                         <button
                           type="button"
                           className="btn text-xs py-1 px-2"
-                          disabled={savingUserId === u.userId}
+                          disabled={savingUserId === u.userId || !quotaEdits[u.userId]?.trim()}
                           onClick={() => handleSaveUserQuota(u.userId)}
                         >
                           {savingUserId === u.userId ? 'Đang lưu…' : 'Cập nhật'}

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -114,8 +114,8 @@ export function PersonalStoragePage() {
   });
 
   const trashQuery = useQuery({
-    queryKey: ['personal-trash'],
-    queryFn: fetchPersonalTrash,
+    queryKey: ['personal-trash', page],
+    queryFn: () => fetchPersonalTrash(page),
     enabled: tab === 'trash',
   });
 
@@ -126,12 +126,17 @@ export function PersonalStoragePage() {
   });
 
   const displayFiles = filesQuery.data?.items ?? [];
-  const totalPages = filesQuery.data?.totalPages ?? 0;
-  const totalElements = filesQuery.data?.totalElements ?? 0;
+  const pageData = tab === 'trash' ? trashQuery.data : filesQuery.data;
+  const totalPages = pageData?.totalPages ?? 0;
+  const totalElements = pageData?.totalElements ?? 0;
+
+  useEffect(() => {
+    if (pageData && page > 0 && page >= totalPages) setPage(Math.max(0, totalPages - 1));
+  }, [pageData, page, totalPages]);
 
   const paginationControls = totalPages > 1 && (
     <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-slate-100 text-xs">
-      <span className="mr-auto text-slate-500">{totalElements} tệp</span>
+      <span className="mr-auto text-slate-500">{totalElements} {tab === 'trash' ? 'mục' : 'tệp'}</span>
       <button type="button" className="btn py-1 px-2.5 text-xs" disabled={page <= 0} onClick={() => setPage((p) => p - 1)}>
         Trước
       </button>
