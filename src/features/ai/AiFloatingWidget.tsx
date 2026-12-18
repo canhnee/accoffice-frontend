@@ -36,7 +36,7 @@ export function AiFloatingWidget() {
   const [selected, setSelected] = useState(() => sessionStorage.getItem(selectedKey) ?? '');
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState(() => sessionStorage.getItem(draftKey(sessionStorage.getItem(selectedKey) ?? '')) ?? '');
-  const [rag, setRag] = useState(false);
+  const [rag, setRag] = useState(true);
   const [usage, setUsage] = useState<{ chatUsed: number; chatReserved: number; chatLimit: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

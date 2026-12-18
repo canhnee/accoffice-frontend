@@ -15,7 +15,7 @@ export function AiPage() {
   const draftKey=(id:string)=>`accoffice.ai.draft.${sessionKey}.${id||'new'}`;
   const [conversations,setConversations]=useState<Conversation[]>([]); const [selected,setSelected]=useState(initialSelected);
   const [messages,setMessages]=useState<Message[]>([]); const [draft,setDraft]=useState(()=>sessionStorage.getItem(draftKey(initialSelected))??''); const [query,setQuery]=useState('');
-  const [rag,setRag]=useState(false); const [usage,setUsage]=useState<{chatUsed:number;chatReserved:number;chatLimit:number}|null>(null);
+  const [rag,setRag]=useState(true); const [usage,setUsage]=useState<{chatUsed:number;chatReserved:number;chatLimit:number}|null>(null);
   const [busy,setBusy]=useState(false); const [collapsed,setCollapsed]=useState(false); const [error,setError]=useState('');
   const bottom=useRef<HTMLDivElement>(null);
   const inputRef=useRef<HTMLTextAreaElement>(null);
