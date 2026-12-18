@@ -65,6 +65,29 @@ function parseUniqueCodes(raw: string): string[] {
   return out;
 }
 
+function statusBadgeClass(status: string): string {
+  const s = status.toLowerCase();
+  if (s.includes('tạm ngừng') || s.includes('tạm nghỉ') || s.includes('tạm ngưng')) {
+    return 'border-amber-200 bg-amber-50 text-amber-800';
+  }
+  if (s.includes('ngừng') || s.includes('ngưng') || s.includes('không hoạt động') || s.includes('đóng') || s.includes('chấm dứt') || s.includes('giải thể') || s.includes('bỏ địa chỉ')) {
+    return 'border-rose-200 bg-rose-50 text-rose-700';
+  }
+  if (s.includes('đang hoạt động')) {
+    return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+  }
+  return 'border-slate-200 bg-slate-50 text-slate-600';
+}
+
+function StatusBadge({ status }: { status?: string }) {
+  if (!status) return <span className="text-slate-400">—</span>;
+  return (
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusBadgeClass(status)}`}>
+      {status}
+    </span>
+  );
+}
+
 export function MstPanel() {
   const [tab, setTab] = useState<MstTab>('organization');
 
@@ -329,7 +352,7 @@ export function MstPanel() {
                 </div>
                 <div className="grid gap-1 py-2 sm:grid-cols-[10rem_1fr]">
                   <dt className="text-slate-600">Trạng thái</dt>
-                  <dd className="font-medium">{indData.status || '—'}</dd>
+                  <dd className="font-medium"><StatusBadge status={indData.status} /></dd>
                 </div>
               </dl>
             ) : (
@@ -440,8 +463,8 @@ export function MstPanel() {
                           {item.found ? item.name : <span className="text-rose-600">{item.error || 'Không tìm thấy'}</span>}
                         </td>
                         <td className="px-3 py-2 text-slate-600">{item.address || '—'}</td>
-                        <td className="px-3 py-2 text-slate-600">
-                          {item.status || (item.found ? 'Đang hoạt động' : '—')}
+                        <td className="px-3 py-2">
+                          <StatusBadge status={item.status || (item.found ? 'NNT đang hoạt động' : undefined)} />
                         </td>
                       </tr>
                     ))}
