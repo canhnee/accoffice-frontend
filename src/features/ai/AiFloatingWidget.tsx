@@ -289,6 +289,7 @@ export function AiFloatingWidget() {
     try {
       const r = await aiApi.openSource(messageId, citation);
       if (type === 'ARTICLE') navigate('/library?tool=guides&article=' + encodeURIComponent(r.sourceRef));
+      else if (type === 'FILE') navigate('/library');
       else navigate('/tax?tool=bhxh');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Nguồn đã thay đổi hoặc không còn quyền truy cập.');
