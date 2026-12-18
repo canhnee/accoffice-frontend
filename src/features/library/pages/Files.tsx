@@ -7,7 +7,6 @@ import { BankSelect } from './BankSelect';
 import { previewType, readFile, sizeText, type Banks, type Item } from './library';
 
 type FilePage = { items: Item[]; totalElements: number; totalPages: number; totalSize: number; branchCount: number };
-const PAGE_SIZE = 20;
 
 function Preview({ file, close }: { file: Item; close: () => void }) {
   const [src, setSrc] = useState('');
@@ -40,6 +39,9 @@ export function Files({ mode, user, banks }: { mode: string; user: Profile; bank
   const [term, setTerm] = useState('');
   const [debouncedTerm, setDebouncedTerm] = useState('');
   const [folder, setFolder] = useState('');
+  const [fileType, setFileType] = useState('all');
+  const [sort, setSort] = useState('newest');
+  const [pageSize, setPageSize] = useState(20);
   const [page, setPage] = useState(0);
   const [moving, setMoving] = useState(false);
   const [target, setTarget] = useState('');
@@ -60,20 +62,22 @@ export function Files({ mode, user, banks }: { mode: string; user: Profile; bank
 
   useEffect(() => {
     setPage(0);
-  }, [mode, folder, debouncedTerm]);
+  }, [mode, folder, fileType, sort, pageSize, debouncedTerm]);
 
   const section = restricted ? 'all' : (bank ? 'bieumau' : 'phanmem');
 
   const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ['library-files', user.id, user.role, mode, folder, debouncedTerm, page],
+    queryKey: ['library-files', user.id, user.role, mode, folder, fileType, sort, pageSize, debouncedTerm, page],
     queryFn: () => {
       const qs = new URLSearchParams({
         section,
         internal: String(restricted),
         page: String(page),
-        size: String(PAGE_SIZE),
+        size: String(pageSize),
       });
       if (folder) qs.set('folder', folder);
+      if (fileType !== 'all') qs.set('fileType', fileType);
+      if (sort) qs.set('sort', sort);
       if (debouncedTerm) qs.set('q', debouncedTerm);
       return apiFetch<FilePage>('/files/search?' + qs.toString());
     },
@@ -125,14 +129,35 @@ export function Files({ mode, user, banks }: { mode: string; user: Profile; bank
           onKeyDown={e => { if (e.key === 'Enter') setDebouncedTerm(term.trim()); }}
         />
       </label>
-      {bank ? <div className="w-full min-w-0 sm:w-72">
+      {bank ? <div className="w-full min-w-0 sm:w-64">
         <BankSelect filter banks={banks} code={folder} change={setFolder} />
-      </div> : <label className="field w-full sm:w-64">Thư mục
+      </div> : <label className="field w-full sm:w-52">Thư mục
         <select value={folder} onChange={e => { setFolder(e.target.value); setMoving(false); }}>
           <option value="">Tất cả</option>
           {(foldersQuery.data ?? []).map(f => <option value={f} key={f}>{f}</option>)}
         </select>
       </label>}
+      <label className="field w-full sm:w-40">Loại tệp
+        <select value={fileType} onChange={e => setFileType(e.target.value)}>
+          <option value="all">Tất cả</option>
+          <option value="pdf">PDF</option>
+          <option value="doc">Word / Excel</option>
+          <option value="image">Hình ảnh</option>
+          <option value="archive">ZIP / RAR</option>
+          <option value="other">Khác</option>
+        </select>
+      </label>
+      <label className="field w-full sm:w-48">Sắp xếp
+        <select value={sort} onChange={e => setSort(e.target.value)}>
+          <option value="newest">Mới nhất</option>
+          <option value="oldest">Cũ nhất</option>
+          <option value="name_asc">Tên A → Z</option>
+          <option value="name_desc">Tên Z → A</option>
+          <option value="size_desc">Dung lượng lớn nhất</option>
+          <option value="size_asc">Dung lượng nhỏ nhất</option>
+          <option value="folder">Theo thư mục &amp; tên</option>
+        </select>
+      </label>
       {admin && <Link className="btn primary" to="/library?tool=upload">Tải tệp lên</Link>}
     </div>
     {isPending ? <p role="status">Đang tải danh sách…</p> : isError ?
@@ -170,7 +195,7 @@ export function Files({ mode, user, banks }: { mode: string; user: Profile; bank
       {visible && <Preview key={visible.id} file={visible} close={() => setPreview(undefined)} />}
       {!shown.length && <div className="rounded-lg border border-dashed border-slate-300 px-4 py-12 text-center text-sm text-slate-600">
         <Folder className="mx-auto mb-2" size={28} />
-        {term || folder ? 'Không có tệp khớp bộ lọc.' : bank ? 'Chưa có biểu mẫu ngân hàng được tải lên.' : 'Kho này chưa có tệp.'}
+        {term || folder || fileType !== 'all' ? 'Không có tệp khớp bộ lọc.' : bank ? 'Chưa có biểu mẫu ngân hàng được tải lên.' : 'Kho này chưa có tệp.'}
       </div>}
       <ul className="divide-y divide-slate-200">
         {shown.map(f => <li key={f.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
@@ -194,11 +219,24 @@ export function Files({ mode, user, banks }: { mode: string; user: Profile; bank
           </div>
         </li>)}
       </ul>
-      {totalPages > 1 && (
-        <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
+      {totalElements > 0 && (
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 pt-3 text-sm">
           <span className="mr-auto text-slate-600">{totalElements} tệp</span>
+          <label className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+            <span>Hiển thị</span>
+            <select
+              className="rounded border border-slate-200 bg-white px-2 py-1 text-xs"
+              aria-label="Số tệp mỗi trang"
+              value={pageSize}
+              onChange={e => setPageSize(Number(e.target.value))}
+            >
+              <option value={10}>10 / trang</option>
+              <option value={20}>20 / trang</option>
+              <option value={50}>50 / trang</option>
+            </select>
+          </label>
           <button type="button" className="btn" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Trước</button>
-          <span>{page + 1} / {totalPages}</span>
+          <span>Trang {page + 1} / {Math.max(1, totalPages)}</span>
           <button type="button" className="btn" disabled={page + 1 >= totalPages} onClick={() => setPage(p => p + 1)}>Sau</button>
         </div>
       )}
