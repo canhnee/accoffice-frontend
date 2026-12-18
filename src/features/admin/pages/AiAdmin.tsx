@@ -68,10 +68,8 @@ export function AiAdmin({accounts}:{accounts:Account[]}) {
   },[sources,sourceFilter,sourceQuery]);
   const readyCount=sources.filter(s=>s.enabled&&s.status==='READY').length;
   const processingCount=sources.filter(s=>s.enabled&&(s.status==='PENDING'||s.status==='PROCESSING')).length;
-  const enabledCount=sources.filter(s=>s.enabled).length;
   const disabledInView=filteredSources.filter(s=>!s.enabled).length;
   const enabledInView=filteredSources.filter(s=>s.enabled).length;
-  const indexPct=batchProgress?Math.round((batchProgress.done/Math.max(1,batchProgress.total))*100):(enabledCount>0?Math.round((readyCount/enabledCount)*100):0);
   async function saveQuota(){if(!selected)return;try{await apiFetch(`/admin/ai/quotas/${selected}`,{method:'PUT',body:JSON.stringify({chatDailyLimit:chatQuota===''?null:Number(chatQuota),ocrDailyLimit:ocrQuota===''?null:Number(ocrQuota),enabled:aiEnabled})});setNotice('Đã lưu hạn mức. Ô để trống sẽ dùng hạn mức mặc định.');}catch(e){setError(e instanceof Error?e.message:'Không lưu được hạn mức.');}}
   const health=overview?.gateway;
   return <div className="space-y-5">
@@ -89,22 +87,10 @@ export function AiAdmin({accounts}:{accounts:Account[]}) {
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700">{readyCount} đã nạp</span>
-            {processingCount>0&&<span className="rounded-full bg-sky-50 px-2.5 py-1 font-medium text-sky-700">{processingCount} đang đọc</span>}
+            {processingCount>0&&<span className="rounded-full bg-sky-50 px-2.5 py-1 font-medium text-sky-700">{processingCount} đang nạp</span>}
             <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-600">{sources.length} tài liệu</span>
           </div>
         </div>
-
-        {(batchProgress || processingCount > 0) && (
-          <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50/70 p-3">
-            <div className="flex items-center justify-between text-xs font-medium text-[#1E3A5F]">
-              <span>{batchProgress ? `${batchProgress.label} (${batchProgress.done}/${batchProgress.total})` : `Đang đọc & nạp tài liệu vào AI (${readyCount}/${enabledCount} hoàn tất)`}</span>
-              <span>{indexPct}%</span>
-            </div>
-            <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-sky-100">
-              <div className="helix-spiral-bar h-full rounded-full transition-all duration-300" style={{width:`${Math.max(10,indexPct)}%`}}/>
-            </div>
-          </div>
-        )}
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -136,8 +122,8 @@ export function AiAdmin({accounts}:{accounts:Account[]}) {
             const busy=busySources.includes(key)||batchProgress!==null;
             const indexing=s.status==='PENDING'||s.status==='PROCESSING';
             const badge=s.status==='READY'?{cls:'bg-emerald-50 text-emerald-700',text:`AI đã đọc · ${s.chunkCount} đoạn`}
-              :s.status==='PROCESSING'?{cls:'bg-sky-50 text-sky-700',text:'Đang đọc & nạp vào AI…'}
-              :s.status==='PENDING'?{cls:'bg-sky-50 text-sky-700',text:'Chờ AI đọc…'}
+              :s.status==='PROCESSING'?{cls:'bg-sky-50 text-sky-700',text:'Đang nạp…'}
+              :s.status==='PENDING'?{cls:'bg-sky-50 text-sky-700',text:'Chờ nạp…'}
               :s.status==='FAILED'?{cls:'bg-rose-50 text-rose-700',text:`Lỗi đọc tệp${s.lastError?` · ${s.lastError}`:''}`}
               :s.status==='REVOKED'?{cls:'bg-slate-100 text-slate-500',text:'Đã tắt'}
               :{cls:'bg-slate-100 text-slate-500',text:'Chưa bật'};
