@@ -9,8 +9,8 @@ export function Brand({ size = 'md', showWorkspace = true }: { size?: 'sm' | 'md
       />
       {showWorkspace && (
         <>
-          <span className="h-5 w-px bg-slate-200" aria-hidden />
-          <span className="flex flex-col leading-none text-left">
+          <span className="hidden min-[375px]:block h-5 w-px bg-slate-200" aria-hidden />
+          <span className="hidden min-[375px]:flex flex-col leading-none text-left">
             <span className="text-sm font-semibold tracking-tight text-[#1E3A5F]">AccOffice</span>
             <span className="mt-0.5 text-xs font-normal text-slate-500">Kế toán nội bộ</span>
           </span>

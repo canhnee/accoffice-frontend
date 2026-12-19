@@ -328,19 +328,19 @@ export function AiFloatingWidget() {
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white/60 px-4 py-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#1E3A5F] to-[#2d6f9f] text-white shadow-sm">
+          <span className="hidden min-[380px]:grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#1E3A5F] to-[#2d6f9f] text-white shadow-sm">
             <Bot size={17} />
           </span>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-slate-900">Trợ lý AI</span>
+            <div className="flex flex-wrap items-center gap-x-2">
+              <span className="whitespace-nowrap text-sm font-semibold text-slate-900">Trợ lý AI</span>
               {remaining !== null && (
                 <span className="rounded-full bg-[#EDF2F7] px-2 py-0.5 text-[10px] font-semibold text-[#1E3A5F]">
                   {remaining}/{usage?.chatLimit}
                 </span>
               )}
             </div>
-            <p className="truncate text-[11px] text-slate-500">Hỏi đáp nghiệp vụ &amp; tra cứu nội bộ</p>
+            <p className="hidden min-[400px]:block truncate text-[11px] text-slate-500">Hỏi đáp nghiệp vụ &amp; tra cứu nội bộ</p>
           </div>
         </div>
 
