@@ -1,3 +1,5 @@
+import { LookupSelect } from './LookupSelect';
+import type { LookupMode } from './aiApi';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
@@ -36,7 +38,8 @@ export function AiFloatingWidget() {
   const [selected, setSelected] = useState(() => sessionStorage.getItem(selectedKey) ?? '');
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState(() => sessionStorage.getItem(draftKey(sessionStorage.getItem(selectedKey) ?? '')) ?? '');
-  const [rag, setRag] = useState(true);
+  const [mode, setMode] = useState<LookupMode>('AUTO');
+  const rag = mode !== 'GENERAL';
   const [usage, setUsage] = useState<{ chatUsed: number; chatReserved: number; chatLimit: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -235,7 +238,7 @@ export function AiFloatingWidget() {
 
     try {
       await aiApi.send(
-        { conversationId: id, requestId, content, useKnowledge: rag },
+        { conversationId: id, requestId, content, useKnowledge: rag, mode },
         {
           delta: text => {
             if (isCurrent()) {
@@ -540,15 +543,7 @@ export function AiFloatingWidget() {
             className="max-h-28 min-h-9 w-full resize-none overflow-y-auto px-1 text-xs outline-none"
           />
           <div className="mt-1 flex items-center justify-between">
-            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-500">
-              <input
-                type="checkbox"
-                checked={rag}
-                onChange={e => setRag(e.target.checked)}
-                className="accent-[#1E3A5F]"
-              />
-              Tra cứu nội bộ
-            </label>
+            <LookupSelect mode={mode} busy={busy} setMode={setMode} />
             {busy ? (
               <button
                 type="button"

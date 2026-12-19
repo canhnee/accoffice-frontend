@@ -1,6 +1,7 @@
 import { apiFetch, authFetch } from '@/shared/api/httpClient';
 import { readAiEventStream } from './sseClient';
 
+export type LookupMode = 'AUTO' | 'INTERNAL' | 'GENERAL';
 export type Conversation = { id: string; title: string; createdAt: string; updatedAt: string };
 export type Source = { sourceType: string; sourceRef: string; title: string; heading: string; excerpt: string; version: string; chunkId: number; sourceId: number };
 export type Message = { id: string; role: 'USER'|'ASSISTANT'; content: string; status: string; ragEnabled: boolean; createdAt: string; sources: Source[] };
@@ -12,7 +13,7 @@ export const aiApi = {
   rename: (id: string, title: string) => apiFetch<Conversation>(`/ai/conversations/${id}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
   remove: (id: string) => apiFetch<null>(`/ai/conversations/${id}`, { method: 'DELETE' }),
   usage: () => apiFetch<{ chatUsed: number; chatReserved: number; chatLimit: number; ocrUsed: number; ocrReserved: number; ocrLimit: number }>('/ai/usage'),
-  send: async (payload: { conversationId: string; requestId: string; content: string; useKnowledge: boolean }, handlers: {
+  send: async (payload: { conversationId: string; requestId: string; content: string; useKnowledge: boolean; mode: LookupMode }, handlers: {
     delta: (value: string) => void;
     terminal: (event: Awaited<ReturnType<typeof readAiEventStream>>) => void;
     signal?: AbortSignal;

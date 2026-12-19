@@ -21,8 +21,8 @@ def api(page, path, method="GET", body=None):
 
 
 def toggle_source(page, row, article_id, title, expected_enabled):
-    control = row.get_by_role("checkbox", name=f"Dùng cho RAG: {title}")
-    url_part = f"/api/admin/ai/knowledge/{article_id}?enabled={str(expected_enabled).lower()}"
+    control = row.get_by_role("checkbox", name=f"Cho AI tra cứu: {title}")
+    url_part = f"/api/admin/ai/knowledge/ARTICLE/{article_id}?enabled={str(expected_enabled).lower()}"
     with page.expect_response(lambda response: url_part in response.url and response.request.method == "PUT") as response_info:
         control.click(force=True)
     response = response_info.value
@@ -35,20 +35,33 @@ def interrupt_stream(page, article_id, marker, inherited):
     box = page.get_by_test_id("ai-chat-input")
     send = page.get_by_test_id("ai-send")
     bots = page.get_by_test_id("ai-assistant-message")
-    question = f"Mã tham chiếu trong {marker} là gì?"
+    question = f"Mã tham chiếu trong tài liệu nội bộ {marker} là gì?"
     if inherited:
         box.fill(question)
         send.click()
         expect(page.get_by_text("Nguồn tham khảo").last).to_be_visible(timeout=15000)
-        page.get_by_label("Tra cứu tài liệu nội bộ").uncheck()
+        page.get_by_label("Chế độ tra cứu").select_option("GENERAL")
         question = "Giải thích câu trả lời vừa rồi"
     box.fill("SLOW_REVOKE " + question)
-    with page.expect_response("**/ai/chat/stream") as event:
+    # Chromium can discard the body of an SSE response. Capture the bytes from
+    # a cloned stream without consuming or altering the application's response.
+    page.evaluate("""() => {
+        const original = window.fetch;
+        window.fetch = async (...args) => {
+            const response = await original(...args);
+            if (response.url.endsWith('/ai/chat/stream')) {
+                window.capturedStream = response.clone().text();
+                window.fetch = original;
+            }
+            return response;
+        };
+    }""")
+    with page.expect_response("**/ai/chat/stream"):
         send.click()
     expect(bots).to_have_count(2 if inherited else 1)
     expect(bots.last).to_contain_text("HELIX_", timeout=15000)
-    api(page, f"/admin/ai/knowledge/{article_id}?enabled=false", "PUT")
-    raw = event.value.body().decode()
+    api(page, f"/admin/ai/knowledge/ARTICLE/{article_id}?enabled=false", "PUT")
+    raw = page.evaluate("() => window.capturedStream")
     assert "source_invalidated" in raw and "E2E_MOCK_" not in raw and "event:done" not in raw, raw
     expect(page.get_by_text("Nguồn tham khảo đã bị thu hồi", exact=False)).to_be_visible()
     expect(bots.last).not_to_contain_text("HELIX_")
@@ -57,7 +70,7 @@ def interrupt_stream(page, article_id, marker, inherited):
     assert messages[-1]["status"] == "FAILED"
     assert all("HELIX_" not in m["content"] for m in messages if m["role"] == "ASSISTANT")
     box.fill("Câu hỏi mới sau thu hồi")
-    page.get_by_label("Tra cứu tài liệu nội bộ").uncheck()
+    page.get_by_label("Chế độ tra cứu").select_option("GENERAL")
     send.click()
     expect(bots.last).to_contain_text("HELIX_E2E_MOCK_OK", timeout=15000)
     requests = page.request.get("http://127.0.0.1:18242/__test__/requests").json()["requests"]
@@ -74,7 +87,7 @@ def run(interrupt=None):
         browser = p.chromium.launch(channel=os.getenv("ACC_TEST_BROWSER", "msedge"))
         page = browser.new_page(viewport={"width": 1360, "height": 950})
         login_with_credentials(page, ORIGIN, ADMIN, PASSWORD)
-        marker = f"HELIX_RAG_E2E_{int(time.time())}"
+        marker = f"DOC_RAG_E2E_{int(time.time())}"
         article_id = None
         user_b = None
         try:
@@ -84,14 +97,14 @@ def run(interrupt=None):
             })
             article_id = article["id"]
             page.goto(ORIGIN + "/admin?tab=ai")
-            expect(page.get_by_role("heading", name="Nguồn kho kiến thức")).to_be_visible()
+            expect(page.get_by_role("heading", name="Kho tài liệu cho AI")).to_be_visible()
             row = page.get_by_test_id("ai-knowledge-source").filter(has_text=marker)
             expect(row).to_be_visible(timeout=10000)
             toggle_source(page, row, article_id, marker, True)
             expect(row).to_have_attribute("data-source-status", "READY", timeout=30000)
             expect(row).to_contain_text("đoạn")
             initial_count = row.locator('[role="status"]').inner_text()
-            row.get_by_role("button", name="Lập chỉ mục lại").click()
+            row.get_by_role("button", name="Nạp lại cho AI").click()
             expect(row).to_have_attribute("data-source-status", "READY", timeout=30000)
             expect(row.locator('[role="status"]')).to_have_text(initial_count)
 
@@ -112,11 +125,11 @@ def run(interrupt=None):
 
             # Exercise a real RAG request through the chat UI and require a source card.
             page.goto(ORIGIN + "/ai")
-            page.get_by_label("Tra cứu tài liệu nội bộ").check()
+            expect(page.get_by_label("Chế độ tra cứu")).to_have_value("AUTO")
             if interrupt is not None:
                 interrupt_stream(page, article_id, updated_marker, interrupt == "inherited")
                 return
-            page.get_by_test_id("ai-chat-input").fill(f"Mã tham chiếu trong {updated_marker} là gì?")
+            page.get_by_test_id("ai-chat-input").fill(f"Mã tham chiếu trong tài liệu nội bộ {updated_marker} là gì?")
             page.get_by_test_id("ai-send").click()
             expect(page.get_by_test_id("ai-assistant-message").last).to_contain_text("HELIX_E2E_MOCK_OK", timeout=15000)
             expect(page.get_by_text("Nguồn tham khảo").last).to_be_visible(timeout=15000)
