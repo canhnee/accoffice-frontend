@@ -134,7 +134,7 @@ export function LoginPage() {
           {/* Diagonal conical light beam */}
           <div
             aria-hidden
-            className="pointer-events-none absolute top-[78px] left-[54%] hidden h-[340px] w-[520px] origin-top-left -rotate-12 transition-all duration-700 md:block"
+            className="pointer-events-none absolute top-[72px] left-[55%] hidden h-[360px] w-[540px] origin-top-left -rotate-12 transition-all duration-700 md:block"
             style={{
               opacity: lampOn ? 0.9 : 0,
               transform: lampOn ? 'rotate(-8deg) scale(1)' : 'rotate(-8deg) scale(0.85)',
@@ -144,8 +144,8 @@ export function LoginPage() {
           />
 
           <svg
-            viewBox="0 0 280 340"
-            className="relative z-10 h-[220px] w-[200px] overflow-visible md:h-[340px] md:w-[280px]"
+            viewBox="0 0 280 410"
+            className="relative z-10 h-[250px] w-[200px] overflow-visible md:h-[410px] md:w-[280px]"
             aria-label="Đèn bàn tương tác"
           >
             <defs>
@@ -160,34 +160,34 @@ export function LoginPage() {
             </defs>
 
             {/* Desk shadow & base */}
-            <ellipse cx="105" cy="316" rx="68" ry="12" fill="rgba(0,0,0,0.65)" />
+            <ellipse cx="105" cy="386" rx="68" ry="12" fill="rgba(0,0,0,0.65)" />
             <ellipse
               cx="105"
-              cy="310"
+              cy="380"
               rx="54"
               ry="10"
               fill="#171b24"
               stroke={lampOn ? accentBorder : 'rgba(255,255,255,0.12)'}
               strokeWidth="1.5"
             />
-            <rect x="94" y="294" width="22" height="16" rx="4" fill="#1e2430" />
+            <rect x="94" y="364" width="22" height="16" rx="4" fill="#1e2430" />
 
             {/* Lower arm */}
-            <line x1="105" y1="296" x2="64" y2="188" stroke="#232836" strokeWidth="10" strokeLinecap="round" />
-            <line x1="105" y1="296" x2="64" y2="188" stroke="rgba(255,255,255,0.08)" strokeWidth="2" strokeLinecap="round" />
+            <line x1="105" y1="366" x2="58" y2="222" stroke="#232836" strokeWidth="10" strokeLinecap="round" />
+            <line x1="105" y1="366" x2="58" y2="222" stroke="rgba(255,255,255,0.08)" strokeWidth="2" strokeLinecap="round" />
 
             {/* Upper arm */}
-            <line x1="64" y1="188" x2="152" y2="94" stroke="#262c3b" strokeWidth="9" strokeLinecap="round" />
-            <line x1="64" y1="188" x2="152" y2="94" stroke="rgba(255,255,255,0.10)" strokeWidth="2" strokeLinecap="round" />
+            <line x1="58" y1="222" x2="154" y2="86" stroke="#262c3b" strokeWidth="9" strokeLinecap="round" />
+            <line x1="58" y1="222" x2="154" y2="86" stroke="rgba(255,255,255,0.10)" strokeWidth="2" strokeLinecap="round" />
 
             {/* Articulated glowing joints */}
-            <circle cx="105" cy="296" r="8" fill="#121620" stroke={lampOn ? accent : '#475569'} strokeWidth="2.5" />
-            <circle cx="64" cy="188" r="9" fill="#121620" stroke={lampOn ? accent : '#475569'} strokeWidth="2.5" />
-            <circle cx="64" cy="188" r="3" fill={lampOn ? accent : '#475569'} />
-            <circle cx="152" cy="94" r="8" fill="#121620" stroke={lampOn ? accent : '#475569'} strokeWidth="2.5" />
+            <circle cx="105" cy="366" r="8" fill="#121620" stroke={lampOn ? accent : '#475569'} strokeWidth="2.5" />
+            <circle cx="58" cy="222" r="9" fill="#121620" stroke={lampOn ? accent : '#475569'} strokeWidth="2.5" />
+            <circle cx="58" cy="222" r="3" fill={lampOn ? accent : '#475569'} />
+            <circle cx="154" cy="86" r="8" fill="#121620" stroke={lampOn ? accent : '#475569'} strokeWidth="2.5" />
 
             {/* Lamp shade + glowing bulb */}
-            <g transform="translate(152 94) rotate(-26)">
+            <g transform="translate(154 86) rotate(-26)">
               {/* Bulb glow */}
               <circle cx="28" cy="26" r="38" fill="url(#lampBulbGlow)" className="transition-opacity duration-500" />
               <ellipse
@@ -227,26 +227,26 @@ export function LoginPage() {
               }}
             >
               {/* Invisible wider hit target */}
-              <rect x="172" y="114" width="38" height="126" fill="transparent" />
+              <rect x="174" y="106" width="38" height="134" fill="transparent" />
               <line
-                x1="191"
-                y1="114"
-                x2="191"
-                y2="214"
+                x1="193"
+                y1="106"
+                x2="193"
+                y2="218"
                 stroke={lampOn ? `hsl(${activeHue} 75% 68%)` : '#64748b'}
                 strokeWidth="2.5"
                 strokeDasharray="3 3"
               />
               <circle
-                cx="191"
-                cy="222"
+                cx="193"
+                cy="226"
                 r="11"
                 fill={lampOn ? accent : '#1e293b'}
                 stroke="#ffffff"
                 strokeOpacity="0.5"
                 strokeWidth="1.5"
               />
-              <circle cx="191" cy="222" r="4" fill={lampOn ? '#ffffff' : '#64748b'} />
+              <circle cx="193" cy="226" r="4" fill={lampOn ? '#ffffff' : '#64748b'} />
             </g>
           </svg>
         </div>
