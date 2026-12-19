@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/shared/api/httpClient';
 import type { Account } from './Users';
@@ -6,9 +6,10 @@ import type { Account } from './Users';
 type Log = { id: number; userId: number; ts: string; ip?: string; action: string; detail?: string };
 type Page = { items: Log[]; totalPages: number; totalElements: number };
 
-export function Activity({ accounts }: { accounts: Account[] }) {
+export function Activity({ accounts, initialAction = '' }: { accounts: Account[]; initialAction?: string }) {
   const [filters, setFilters] = useState('');
   const [page, setPage] = useState(0);
+  const [action, setAction] = useState(initialAction);
   const formRef = useRef<HTMLFormElement>(null);
   const { data, isError, refetch } = useQuery({
     queryKey: ['activity', filters, page],
@@ -16,8 +17,17 @@ export function Activity({ accounts }: { accounts: Account[] }) {
     staleTime: 0,
   });
 
+  useEffect(() => {
+    setAction(initialAction);
+    if (!initialAction) return;
+    const query = new URLSearchParams({ action: initialAction }).toString();
+    setFilters(query);
+    setPage(0);
+  }, [initialAction]);
+
   function clearFilters() {
     formRef.current?.reset();
+    setAction('');
     if (!filters && !page) refetch();
     setFilters('');
     setPage(0);
@@ -36,7 +46,7 @@ export function Activity({ accounts }: { accounts: Account[] }) {
         <option value="">Tất cả</option>
         {accounts.map(a => <option key={a.id} value={a.id}>{a.username}</option>)}
       </select></label>
-      <label className="field">Hành động<input name="action" placeholder="Ví dụ đăng nhập" /></label>
+      <label className="field">Hành động<input name="action" value={action} onChange={event => setAction(event.target.value)} placeholder="Ví dụ AI_QUOTA_USER_UPDATED" /></label>
       <label className="field">Từ ngày<input name="from" type="date" /></label>
       <label className="field">Đến ngày<input name="to" type="date" /></label>
       <button className="btn">Lọc nhật ký</button>

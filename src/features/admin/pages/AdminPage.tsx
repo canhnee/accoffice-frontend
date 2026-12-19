@@ -28,6 +28,6 @@ export function AdminPage() {
     {tab === 'settings' ? <Settings /> : tab === 'storage' ? <StorageAdmin accounts={accounts.data ?? []} /> : tab === 'ai' ? <AiAdmin accounts={accounts.data ?? []} /> : accounts.isError ?
       <p role="alert" className="error">Không tải được tài khoản. <button className="btn" onClick={() => accounts.refetch()}>Thử lại</button></p>
       : !accounts.data ? <p role="status" className="text-sm text-slate-600">Đang tải người dùng…</p>
-      : tab === 'activity' ? <Activity accounts={accounts.data} /> : <Users accounts={accounts.data} />}
+      : tab === 'activity' ? <Activity accounts={accounts.data} initialAction={params.get('action') ?? ''} /> : <Users accounts={accounts.data} />}
   </div>;
 }

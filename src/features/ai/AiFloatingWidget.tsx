@@ -17,6 +17,9 @@ import {
 } from 'lucide-react';
 import { aiApi, type Conversation, type Message } from './aiApi';
 import { getCurrentSessionId } from '@/shared/api/httpClient';
+import { AiQuotaError, isQuotaRejection, quotaErrorMessage } from './quota';
+import { AiQuotaStatus } from './AiQuotaStatus';
+import { notifyAiUsageChanged, useAiUsage } from './useAiUsage';
 
 type ActiveRequest = {
   id: string;
@@ -40,7 +43,7 @@ export function AiFloatingWidget() {
   const [draft, setDraft] = useState(() => sessionStorage.getItem(draftKey(sessionStorage.getItem(selectedKey) ?? '')) ?? '');
   const [mode, setMode] = useState<LookupMode>('AUTO');
   const rag = mode !== 'GENERAL';
-  const [usage, setUsage] = useState<{ chatUsed: number; chatReserved: number; chatLimit: number } | null>(null);
+  const usageQuery = useAiUsage(open);
   const [progress, setProgress] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -92,7 +95,6 @@ export function AiFloatingWidget() {
     }
     void loadConversations();
     void loadMessages(saved, selectionEpoch.current);
-    void aiApi.usage().then(setUsage).catch(() => {});
   }, [open, selectedKey, loadConversations, loadMessages]);
 
   useEffect(() => {
@@ -130,6 +132,8 @@ export function AiFloatingWidget() {
         setMessages(v => v.map(m => (m.id === request.assistantMessageId ? { ...m, status: 'FAILED' } : m)));
       }
       return;
+    } finally {
+      notifyAiUsageChanged();
     }
     setMessages(v => v.map(m => (m.id === request.assistantMessageId ? { ...m, status: 'STOPPED' } : m)));
     if (selectedRef.current === request.conversationId) {
@@ -273,12 +277,18 @@ export function AiFloatingWidget() {
       if (isCurrent()) {
         await loadMessages(id, epoch, requestId);
         void loadConversations();
-        void aiApi.usage().then(setUsage).catch(() => {});
       }
     } catch (e) {
       if (isCurrent() && !controller.signal.aborted) {
-        setError(e instanceof Error ? e.message : 'Không gửi được câu hỏi.');
-        setMessages(v => v.map(m => (m.id === localBot.id ? { ...m, status: 'FAILED' } : m)));
+        const code = e instanceof AiQuotaError ? e.code : undefined;
+        if (isQuotaRejection(code)) {
+          setDraft(content);
+          setMessages(v => v.filter(m => m.id !== localUser.id && m.id !== localBot.id));
+          setError(quotaErrorMessage(code, e instanceof Error ? e.message : undefined));
+        } else {
+          setError(e instanceof Error ? e.message : 'Không gửi được câu hỏi.');
+          setMessages(v => v.map(m => (m.id === localBot.id ? { ...m, status: 'FAILED' } : m)));
+        }
       } else if (isCurrent() && controller.signal.aborted) {
         setMessages(v => v.map(m => (m.id === localBot.id ? { ...m, status: 'STOPPED' } : m)));
       }
@@ -287,6 +297,7 @@ export function AiFloatingWidget() {
         activeRef.current = null;
         setBusy(false);
       }
+      notifyAiUsageChanged();
     }
   }
 
@@ -318,8 +329,6 @@ export function AiFloatingWidget() {
     );
   }
 
-  const remaining = usage ? Math.max(0, usage.chatLimit - usage.chatUsed - usage.chatReserved) : null;
-
   return (
     <aside
       aria-label="Trợ lý AI nổi"
@@ -332,16 +341,13 @@ export function AiFloatingWidget() {
             <Bot size={17} />
           </span>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2">
-              <span className="whitespace-nowrap text-sm font-semibold text-slate-900">Trợ lý AI</span>
-              {remaining !== null && (
-                <span className="rounded-full bg-[#EDF2F7] px-2 py-0.5 text-[10px] font-semibold text-[#1E3A5F]">
-                  {remaining}/{usage?.chatLimit}
-                </span>
-              )}
-            </div>
+            <span className="whitespace-nowrap text-sm font-semibold text-slate-900">Trợ lý AI</span>
             <p className="hidden min-[400px]:block truncate text-[11px] text-slate-500">Hỏi đáp nghiệp vụ &amp; tra cứu nội bộ</p>
           </div>
+        </div>
+
+        <div className="border-b border-slate-200/80 px-3 py-2">
+          <AiQuotaStatus query={usageQuery} compact />
         </div>
 
         <div className="flex items-center gap-1 shrink-0">

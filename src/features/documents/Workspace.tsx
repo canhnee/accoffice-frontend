@@ -2,8 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, Copy, FileSpreadsheet, FileText, Plus, Save, Search, Sparkles, Trash2, Upload } from 'lucide-react';
-import { apiFetch, authFetchArrayBuffer, endSession, getAccessToken } from '@/shared/api/httpClient';
+import { apiFetch, ApiError, authFetchArrayBuffer, endSession, getAccessToken } from '@/shared/api/httpClient';
 import { loadDocDraft, saveDocDraft } from '@/features/personal-storage/personalStorageApi';
+import { AiQuotaError, quotaErrorMessage } from '@/features/ai/quota';
+import { AiQuotaStatus } from '@/features/ai/AiQuotaStatus';
+import { notifyAiUsageChanged, useAiUsage } from '@/features/ai/useAiUsage';
 import { MoneyInput } from '@/shared/components/MoneyInput';
 import { foldVietnamese, formatVnd } from '@/shared/utils/format';
 import { Preview } from './Preview';
@@ -346,6 +349,7 @@ function ImportWorkspace() {
 }
 
 function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT' }) {
+  const aiUsageQuery = useAiUsage();
   const templatesQuery = useQuery({
     queryKey: ['templates'],
     queryFn: () => apiFetch<Template[]>('/templates'),
@@ -614,8 +618,13 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
       const response = await apiFetch<{ documentType: string; fields: DkkdData; model: string }>('/ai/ocr', { method: 'POST', body: form });
       setOcrResult(response.fields);
       setOcrNotice('Đã phân tích. Hãy kiểm tra và chỉnh sửa dữ liệu trước khi áp dụng vào biểu mẫu.');
-    } catch (e) { setError(e instanceof Error ? e.message : 'Không phân tích được tài liệu.'); }
-    finally { setOcrBusy(false); }
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : e instanceof AiQuotaError ? e.code : undefined;
+      setError(quotaErrorMessage(code, e instanceof Error ? e.message : 'Không phân tích được tài liệu.'));
+    } finally {
+      setOcrBusy(false);
+      notifyAiUsageChanged();
+    }
   }
 
   function applyOcrResult() {
@@ -870,6 +879,7 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
                     {ocrBusy ? 'Đang phân tích…' : 'Phân tích tài liệu'}
                   </button>
                 </div>
+                <AiQuotaStatus query={aiUsageQuery} kind="ocr" compact />
                 <label className="mt-3 flex items-start gap-2 text-xs text-slate-600">
                   <input type="checkbox" checked={ocrConsent} onChange={e => setOcrConsent(e.target.checked)} className="mt-0.5 accent-[#1E3A5F]" />
                   <span>Tôi đồng ý gửi tài liệu đã chọn đến dịch vụ AI bên ngoài để phân tích. Tài liệu không được lưu lâu dài trong AccOffice.</span>

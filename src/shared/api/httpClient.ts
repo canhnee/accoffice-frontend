@@ -35,6 +35,18 @@ export class SessionStaleError extends Error {
   }
 }
 
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
 let sessionEpoch = 0;
 let refreshPromise: Promise<string | null> | null = null;
 let refreshEpoch = -1;
@@ -405,7 +417,11 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     ) {
       endSession('Phiên đã hết hạn. Vui lòng đăng nhập lại.');
     }
-    throw new Error(json?.message ?? (res.status === 403 ? 'Bạn không có quyền thực hiện thao tác này.' : 'Yêu cầu thất bại (' + res.status + ').'));
+    throw new ApiError(
+      json?.message ?? (res.status === 403 ? 'Bạn không có quyền thực hiện thao tác này.' : 'Yêu cầu thất bại (' + res.status + ').'),
+      res.status,
+      typeof json?.code === 'string' ? json.code : undefined,
+    );
   }
   return json.data as T;
 }

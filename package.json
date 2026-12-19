@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "test": "node --experimental-strip-types --test tests/tax.test.mjs tests/authSession.test.mjs tests/aiStream.test.mjs",
+    "test": "node --experimental-strip-types --test tests/tax.test.mjs tests/authSession.test.mjs tests/aiStream.test.mjs tests/aiQuota.test.mjs",
+    "test:e2e": "playwright test",
     "build": "tsc -b && vite build",
     "preview": "vite preview"
   },
@@ -27,6 +28,7 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.0.6",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
