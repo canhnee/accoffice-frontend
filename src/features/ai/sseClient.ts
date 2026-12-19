@@ -13,7 +13,18 @@ export class AiStreamError extends Error {
   }
 }
 
+const routeLabels: Record<string,string> = {
+  DOCUMENTS: 'Đang tìm tài liệu được phép đọc…',
+  BHXH: 'Đang tra danh mục BHXH…',
+  PERSONAL: 'Đang tra mã số thuế cá nhân…',
+  BUSINESS: 'Đang tra mã số thuế doanh nghiệp…',
+  VAT: 'Đang tính VAT…',
+  INVOICE_SAMPLES: 'Đang tìm mẫu hóa đơn và báo giá…',
+  CHAT: 'Đang soạn câu trả lời…',
+};
+
 type StreamHandlers = {
+  progress?: (label: string) => void;
   delta: (text: string) => void;
   terminal: (event: AiTerminalEvent) => void;
   signal?: AbortSignal;
@@ -49,6 +60,11 @@ export async function readAiEventStream(body: ReadableStream<Uint8Array>, handle
     eventName = '';
     dataLines = [];
     const value = parseData(raw);
+    if (name === 'route') {
+      const kind = value && typeof value === 'object' && 'kind' in value ? value.kind : null;
+      if (typeof kind === 'string' && Object.hasOwn(routeLabels, kind)) handlers.progress?.(routeLabels[kind]);
+      return;
+    }
     if (name === 'delta') {
       handlers.delta(typeof value === 'string' ? value : String(value ?? ''));
       return;

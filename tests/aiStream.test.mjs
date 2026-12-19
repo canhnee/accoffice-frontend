@@ -108,3 +108,14 @@ test('supports multiple data lines according to SSE framing', async () => {
   });
   assert.deepEqual(deltas, ['"first"\n"second"']);
 });
+
+test('reports the selected tool separately from answer content', async () => {
+  const labels = [];
+  const deltas = [];
+  const wire = 'event:route\ndata:{"kind":"DOCUMENTS"}\n\nevent:delta\ndata:"OK"\n\nevent:done\ndata:{}\n\n';
+  await readAiEventStream(streamFrom([wire]), {
+    progress: label => labels.push(label), delta: text => deltas.push(text), terminal: () => {},
+  });
+  assert.deepEqual(labels, ['Đang tìm tài liệu được phép đọc…']);
+  assert.deepEqual(deltas, ['OK']);
+});

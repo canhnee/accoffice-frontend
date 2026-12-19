@@ -41,6 +41,7 @@ export function AiFloatingWidget() {
   const [mode, setMode] = useState<LookupMode>('AUTO');
   const rag = mode !== 'GENERAL';
   const [usage, setUsage] = useState<{ chatUsed: number; chatReserved: number; chatLimit: number } | null>(null);
+  const [progress, setProgress] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -228,7 +229,7 @@ export function AiFloatingWidget() {
     };
     const request: ActiveRequest = { id: requestId, conversationId: id, epoch, assistantMessageId: localBot.id, controller };
     activeRef.current = request;
-    setBusy(true);
+    setProgress(mode === 'AUTO' ? 'Đang chọn công cụ…' : 'Đang xử lý…'); setBusy(true);
     setDraft('');
     setError('');
     setMessages(v => [...v, localUser, localBot]);
@@ -240,6 +241,7 @@ export function AiFloatingWidget() {
       await aiApi.send(
         { conversationId: id, requestId, content, useKnowledge: rag, mode },
         {
+          progress: label => { if (isCurrent()) setProgress(label); },
           delta: text => {
             if (isCurrent()) {
               setMessages(v => v.map(m => (m.id === localBot.id ? { ...m, content: m.content + text } : m)));
@@ -461,7 +463,7 @@ export function AiFloatingWidget() {
                 <p className="whitespace-pre-wrap text-xs leading-5 text-slate-900">{m.content}</p>
               ) : (
                 <div className="prose prose-xs max-w-none text-xs leading-5 text-slate-900">
-                  <ReactMarkdown>{m.content || (busy && i === messages.length - 1 ? 'Đang suy nghĩ…' : '')}</ReactMarkdown>
+                  <ReactMarkdown>{m.content || (busy && i === messages.length - 1 ? progress : '')}</ReactMarkdown>
                 </div>
               )}
 

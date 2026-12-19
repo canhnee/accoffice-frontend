@@ -14,13 +14,14 @@ export const aiApi = {
   remove: (id: string) => apiFetch<null>(`/ai/conversations/${id}`, { method: 'DELETE' }),
   usage: () => apiFetch<{ chatUsed: number; chatReserved: number; chatLimit: number; ocrUsed: number; ocrReserved: number; ocrLimit: number }>('/ai/usage'),
   send: async (payload: { conversationId: string; requestId: string; content: string; useKnowledge: boolean; mode: LookupMode }, handlers: {
+    progress: (label: string) => void;
     delta: (value: string) => void;
     terminal: (event: Awaited<ReturnType<typeof readAiEventStream>>) => void;
     signal?: AbortSignal;
   }) => {
     const response = await authFetch('/ai/chat/stream', { method: 'POST', body: JSON.stringify(payload), signal: handlers.signal, headers: { Accept: 'text/event-stream' } });
     if (!response.ok || !response.body) throw new Error(response.status === 429 ? 'Đã hết hạn mức AI hôm nay.' : 'Không thể kết nối Trợ lý AI.');
-    return readAiEventStream(response.body, { delta: handlers.delta, terminal: handlers.terminal, signal: handlers.signal });
+    return readAiEventStream(response.body, handlers);
   },
   stop: (requestId: string) => apiFetch<null>(`/ai/chat/stop?requestId=${requestId}`, { method: 'POST' }),
 };
