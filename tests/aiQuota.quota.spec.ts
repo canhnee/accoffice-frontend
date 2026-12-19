@@ -355,6 +355,17 @@ test('OCR limit rejection is distinct, keeps the selected file, and refreshes us
   await expect.poll(() => state.usageCalls).toBeGreaterThan(1);
 });
 
+test('admin quota settings fit narrow screens and describe unlimited tokens', async ({ page }) => {
+  await mockApi(page);
+  await openAdmin(page);
+  await expect(page.locator('#default-chat-token-help')).not.toContainText('null');
+  for (const width of [320, 375, 768, 1366]) {
+    await page.setViewportSize({ width, height: 900 });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, 'admin overflow at ' + width).toBe(0);
+  }
+});
+
 test('chat status remains visible and the UI has no horizontal overflow at target widths', async ({ page }) => {
   await mockApi(page);
   for (const width of [320, 375, 768, 1366]) {

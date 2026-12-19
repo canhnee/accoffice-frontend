@@ -434,7 +434,7 @@ export function AiQuotaAdmin({ accounts }: { accounts: Account[] }) {
                       className="control w-full"
                       placeholder="Số nguyên từ 0"
                     />
-                    <p id="default-chat-token-help" className="text-xs text-slate-600">Nguồn hiện tại: {sourceNames[defaults.sources[field]]}. Chọn chưa giới hạn để lưu null.</p>
+                    <p id="default-chat-token-help" className="text-xs text-slate-600">Nguồn hiện tại: {sourceNames[defaults.sources[field]]}. Khi bỏ giới hạn token, số lượt hỏi mỗi ngày vẫn được áp dụng.</p>
                     {!tokenUnlimited && validateQuotaValue(field, defaultForm.chatDailyTokenLimit) && (
                       <p role="alert" className="text-xs font-medium text-rose-700">{validateQuotaValue(field, defaultForm.chatDailyTokenLimit)}</p>
                     )}
