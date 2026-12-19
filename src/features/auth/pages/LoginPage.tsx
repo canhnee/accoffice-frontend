@@ -5,6 +5,8 @@ import { getAccessToken, post, setSessionTokens } from '@/shared/api/httpClient'
 import { Brand } from '@/app/layouts/Brand';
 
 const LAMP_HUES = [45, 182, 345, 150, 220] as const;
+// Default ON (color 1) -> OFF -> color 2 -> ... -> last color -> OFF -> repeat
+const LAMP_SEQUENCE: readonly (number | null)[] = [0, null, 1, 2, 3, 4, null];
 
 function parseLockoutSeconds(msg: string): number {
   const minSec = msg.match(/Thử lại sau\s+(\d+)\s+phút\s+(\d+)\s+giây/i);
@@ -31,12 +33,12 @@ export function LoginPage() {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message] = useState(() => sessionStorage.getItem('loginMessage'));
-  // Start with the lamp off (-1); pulling the cord turns it on, cycles hues, then turns it off again
-  const [lampStep, setLampStep] = useState<number>(-1);
+  const [seqIdx, setSeqIdx] = useState<number>(0);
   const [cordPulling, setCordPulling] = useState(false);
 
-  const lampOn = lampStep >= 0;
-  const activeHue = lampOn ? LAMP_HUES[lampStep % LAMP_HUES.length] : 220;
+  const hueIdx = LAMP_SEQUENCE[seqIdx];
+  const lampOn = hueIdx !== null;
+  const activeHue = hueIdx !== null ? LAMP_HUES[hueIdx] : 220;
 
   useEffect(() => {
     if (lockSeconds <= 0) return;
@@ -51,11 +53,7 @@ export function LoginPage() {
   function handlePullCord() {
     setCordPulling(true);
     window.setTimeout(() => setCordPulling(false), 260);
-    setLampStep(prev => {
-      if (prev < 0) return 0;
-      if (prev >= LAMP_HUES.length - 1) return -1;
-      return prev + 1;
-    });
+    setSeqIdx(prev => (prev + 1) % LAMP_SEQUENCE.length);
   }
 
   async function submit(e: FormEvent) {
@@ -109,13 +107,13 @@ export function LoginPage() {
         aria-hidden
         className="pointer-events-none fixed inset-0 transition-opacity duration-700"
         style={{
-          opacity: lampOn ? 1 : 0.18,
-          background: `radial-gradient(620px circle at 28% 36%, hsla(${activeHue}, 88%, 55%, 0.16), transparent 65%), radial-gradient(520px circle at 72% 62%, hsla(${activeHue}, 85%, 52%, 0.10), transparent 70%)`,
+          opacity: lampOn ? 1 : 0.14,
+          background: `radial-gradient(680px circle at 54% 34%, hsla(${activeHue}, 88%, 56%, 0.17), transparent 64%), radial-gradient(560px circle at 54% 66%, hsla(${activeHue}, 85%, 52%, 0.11), transparent 72%)`,
         }}
       />
 
       {/* Top branding */}
-      <header className="relative z-10 mb-6 flex flex-col items-center text-center sm:mb-8">
+      <header className="relative z-20 mb-4 flex flex-col items-center text-center sm:mb-6">
         <div className="drop-shadow-[0_2px_12px_rgba(255,255,255,0.22)]">
           <Brand size="xl" showWorkspace={false} />
         </div>
@@ -127,132 +125,161 @@ export function LoginPage() {
         </p>
       </header>
 
-      {/* Main 2-column stage: Articulated Desk Lamp + Pull Cord (Left) | Glassmorphic Login Card (Right) */}
-      <div className="relative z-10 grid w-full max-w-[920px] grid-cols-1 items-center gap-6 md:grid-cols-[320px_1fr] md:gap-10">
-        {/* Left: Desk Lamp + Pull Cord */}
-        <div className="relative mx-auto flex w-full max-w-[280px] flex-col items-center md:max-w-none">
-          {/* Diagonal conical light beam */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute top-[78px] left-[54%] hidden h-[340px] w-[520px] origin-top-left -rotate-12 transition-all duration-700 md:block"
-            style={{
-              opacity: lampOn ? 0.9 : 0,
-              transform: lampOn ? 'rotate(-8deg) scale(1)' : 'rotate(-8deg) scale(0.85)',
-              background: `conic-gradient(from 102deg at 0% 10%, hsla(${activeHue}, 92%, 64%, 0.24) 0deg, hsla(${activeHue}, 90%, 60%, 0.08) 28deg, transparent 54deg)`,
-              filter: 'blur(12px)',
-            }}
+      {/* Cantilever Floor Lamp overhanging the Login Card */}
+      <div className="relative z-10 mx-auto w-full max-w-[720px] pt-[128px] sm:pt-[148px] md:pl-[168px]">
+        {/* Large Cantilever Lamp + Downward Light Cone */}
+        <svg
+          viewBox="0 0 720 660"
+          preserveAspectRatio="xMidYMin meet"
+          className="pointer-events-none absolute top-0 left-0 z-10 h-full w-full overflow-visible"
+          aria-label="Đèn đứng tương tác"
+        >
+          <defs>
+            <radialGradient id="lampBulbGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={lampOn ? `hsl(${activeHue} 96% 80%)` : '#1e293b'} stopOpacity={lampOn ? 0.95 : 0.15} />
+              <stop offset="100%" stopColor={lampOn ? `hsl(${activeHue} 90% 55%)` : '#0f172a'} stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id="lampConeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor={`hsl(${activeHue} 92% 66%)`} stopOpacity="0.34" />
+              <stop offset="45%" stopColor={`hsl(${activeHue} 88% 58%)`} stopOpacity="0.14" />
+              <stop offset="100%" stopColor={`hsl(${activeHue} 88% 52%)`} stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id="lampShadeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#2b3140" />
+              <stop offset="100%" stopColor="#121620" />
+            </linearGradient>
+            <linearGradient id="lampPoleGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#171b24" />
+              <stop offset="45%" stopColor="#2e3546" />
+              <stop offset="100%" stopColor="#141820" />
+            </linearGradient>
+            <filter id="lampConeBlur" x="-20%" y="-10%" width="140%" height="130%">
+              <feGaussianBlur stdDeviation="16" />
+            </filter>
+          </defs>
+
+          {/* Downward conical light beam shining onto the login form */}
+          <polygon
+            points="356,118 524,118 690,560 190,560"
+            fill="url(#lampConeGrad)"
+            filter="url(#lampConeBlur)"
+            className="transition-opacity duration-500"
+            style={{ opacity: lampOn ? 1 : 0 }}
           />
 
-          <svg
-            viewBox="0 0 280 340"
-            className="relative z-10 h-[220px] w-[200px] overflow-visible md:h-[340px] md:w-[280px]"
-            aria-label="Đèn bàn tương tác"
-          >
-            <defs>
-              <radialGradient id="lampBulbGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor={lampOn ? `hsl(${activeHue} 95% 75%)` : '#1e293b'} stopOpacity={lampOn ? 0.95 : 0.2} />
-                <stop offset="100%" stopColor={lampOn ? `hsl(${activeHue} 90% 55%)` : '#0f172a'} stopOpacity="0" />
-              </radialGradient>
-              <linearGradient id="lampShadeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#262b38" />
-                <stop offset="100%" stopColor="#12151d" />
-              </linearGradient>
-            </defs>
-
-            {/* Desk shadow & base */}
-            <ellipse cx="105" cy="316" rx="68" ry="12" fill="rgba(0,0,0,0.65)" />
+          {/* Left vertical floor pole & heavy base (desktop) */}
+          <g className="hidden md:block">
+            <ellipse cx="92" cy="634" rx="74" ry="13" fill="rgba(0,0,0,0.68)" />
             <ellipse
-              cx="105"
-              cy="310"
-              rx="54"
-              ry="10"
+              cx="92"
+              cy="626"
+              rx="60"
+              ry="11"
               fill="#171b24"
               stroke={lampOn ? accentBorder : 'rgba(255,255,255,0.12)'}
+              strokeWidth="1.6"
+            />
+            <rect x="76" y="596" width="32" height="30" rx="6" fill="url(#lampPoleGrad)" />
+            {/* Tall vertical column */}
+            <rect x="83" y="40" width="18" height="560" rx="9" fill="url(#lampPoleGrad)" />
+            <line x1="89" y1="48" x2="89" y2="594" stroke="rgba(255,255,255,0.10)" strokeWidth="2" strokeLinecap="round" />
+            {/* Horizontal cantilever arm reaching over the login form */}
+            <rect x="83" y="34" width="366" height="18" rx="9" fill="url(#lampPoleGrad)" />
+            <line x1="94" y1="39" x2="438" y2="39" stroke="rgba(255,255,255,0.12)" strokeWidth="2" strokeLinecap="round" />
+            {/* Glowing corner joint */}
+            <circle cx="92" cy="43" r="13" fill="#121620" stroke={lampOn ? accent : '#475569'} strokeWidth="2.5" />
+            <circle cx="92" cy="43" r="4.5" fill={lampOn ? accent : '#475569'} />
+          </g>
+
+          {/* Overhead neck connector */}
+          <rect x="432" y="34" width="16" height="34" rx="6" fill="url(#lampPoleGrad)" />
+          <circle cx="440" cy="43" r="10" fill="#121620" stroke={lampOn ? accent : '#475569'} strokeWidth="2.2" />
+
+          {/* Large Overhead Lamp Shade centered above the login card */}
+          <g transform="translate(440 62)">
+            {/* Bulb halo */}
+            <ellipse
+              cx="0"
+              cy="58"
+              rx="86"
+              ry="42"
+              fill="url(#lampBulbGlow)"
+              className="transition-opacity duration-500"
+              style={{ opacity: lampOn ? 0.95 : 0.1 }}
+            />
+            {/* Shade dome */}
+            <path
+              d="M -28 0 L 28 0 C 66 4, 88 26, 94 56 L -94 56 C -88 26, -66 4, -28 0 Z"
+              fill="url(#lampShadeGrad)"
+              stroke={lampOn ? accentBorder : 'rgba(255,255,255,0.16)'}
+              strokeWidth="2"
+            />
+            {/* Shade inner rim */}
+            <ellipse
+              cx="0"
+              cy="56"
+              rx="92"
+              ry="11"
+              fill={lampOn ? `hsla(${activeHue}, 92%, 68%, 0.35)` : '#0d111a'}
+              stroke={lampOn ? accent : 'rgba(255,255,255,0.14)'}
               strokeWidth="1.5"
             />
-            <rect x="94" y="294" width="22" height="16" rx="4" fill="#1e2430" />
+            {/* Glowing bulb */}
+            <ellipse
+              cx="0"
+              cy="58"
+              rx="22"
+              ry="12"
+              fill={lampOn ? `hsl(${activeHue} 96% 80%)` : '#334155'}
+              className="transition-colors duration-300"
+            />
+          </g>
 
-            {/* Lower arm */}
-            <line x1="105" y1="296" x2="64" y2="188" stroke="#232836" strokeWidth="10" strokeLinecap="round" />
-            <line x1="105" y1="296" x2="64" y2="188" stroke="rgba(255,255,255,0.08)" strokeWidth="2" strokeLinecap="round" />
+          {/* Interactive Pull Cord hanging beside the shade */}
+          <g
+            id="cord"
+            role="button"
+            tabIndex={0}
+            aria-label={lampOn ? 'Kéo dây đèn để tắt hoặc đổi màu đèn' : 'Kéo dây đèn để bật sáng khung đăng nhập'}
+            onClick={handlePullCord}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handlePullCord();
+              }
+            }}
+            className="pointer-events-auto cursor-pointer outline-none"
+            style={{
+              transform: cordPulling ? 'translateY(18px)' : 'translateY(0px)',
+              transition: 'transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1)',
+            }}
+          >
+            {/* Generous hit target */}
+            <rect x="336" y="112" width="44" height="156" fill="transparent" />
+            <line
+              x1="358"
+              y1="114"
+              x2="358"
+              y2="236"
+              stroke={lampOn ? `hsl(${activeHue} 78% 70%)` : '#64748b'}
+              strokeWidth="2.6"
+              strokeDasharray="4 3"
+            />
+            <circle
+              cx="358"
+              cy="245"
+              r="13"
+              fill={lampOn ? accent : '#1e293b'}
+              stroke="#ffffff"
+              strokeOpacity="0.55"
+              strokeWidth="1.8"
+            />
+            <circle cx="358" cy="245" r="4.5" fill={lampOn ? '#ffffff' : '#64748b'} />
+          </g>
+        </svg>
 
-            {/* Upper arm */}
-            <line x1="64" y1="188" x2="152" y2="94" stroke="#262c3b" strokeWidth="9" strokeLinecap="round" />
-            <line x1="64" y1="188" x2="152" y2="94" stroke="rgba(255,255,255,0.10)" strokeWidth="2" strokeLinecap="round" />
-
-            {/* Articulated glowing joints */}
-            <circle cx="105" cy="296" r="8" fill="#121620" stroke={lampOn ? accent : '#475569'} strokeWidth="2.5" />
-            <circle cx="64" cy="188" r="9" fill="#121620" stroke={lampOn ? accent : '#475569'} strokeWidth="2.5" />
-            <circle cx="64" cy="188" r="3" fill={lampOn ? accent : '#475569'} />
-            <circle cx="152" cy="94" r="8" fill="#121620" stroke={lampOn ? accent : '#475569'} strokeWidth="2.5" />
-
-            {/* Lamp shade + glowing bulb */}
-            <g transform="translate(152 94) rotate(-26)">
-              {/* Bulb glow */}
-              <circle cx="28" cy="26" r="38" fill="url(#lampBulbGlow)" className="transition-opacity duration-500" />
-              <ellipse
-                cx="26"
-                cy="24"
-                rx="13"
-                ry="9"
-                fill={lampOn ? `hsl(${activeHue} 95% 76%)` : '#334155'}
-                className="transition-colors duration-300"
-              />
-              {/* Shade dome */}
-              <path
-                d="M -6 14 C -4 -18, 56 -18, 58 14 L 46 24 L 6 24 Z"
-                fill="url(#lampShadeGrad)"
-                stroke={lampOn ? accentBorder : 'rgba(255,255,255,0.14)'}
-                strokeWidth="1.6"
-              />
-            </g>
-
-            {/* Interactive Pull Cord */}
-            <g
-              id="cord"
-              role="button"
-              tabIndex={0}
-              aria-label={lampOn ? 'Kéo dây đèn để đổi màu hoặc tắt đèn' : 'Kéo dây đèn để bật sáng khung đăng nhập'}
-              onClick={handlePullCord}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  handlePullCord();
-                }
-              }}
-              className="cursor-pointer outline-none"
-              style={{
-                transform: cordPulling ? 'translateY(16px)' : 'translateY(0px)',
-                transition: 'transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1)',
-              }}
-            >
-              {/* Invisible wider hit target */}
-              <rect x="172" y="114" width="38" height="126" fill="transparent" />
-              <line
-                x1="191"
-                y1="114"
-                x2="191"
-                y2="214"
-                stroke={lampOn ? `hsl(${activeHue} 75% 68%)` : '#64748b'}
-                strokeWidth="2.5"
-                strokeDasharray="3 3"
-              />
-              <circle
-                cx="191"
-                cy="222"
-                r="11"
-                fill={lampOn ? accent : '#1e293b'}
-                stroke="#ffffff"
-                strokeOpacity="0.5"
-                strokeWidth="1.5"
-              />
-              <circle cx="191" cy="222" r="4" fill={lampOn ? '#ffffff' : '#64748b'} />
-            </g>
-          </svg>
-        </div>
-
-        {/* Right: Dark Glassmorphic Login Card */}
-        <div className="relative mx-auto w-full max-w-[440px]">
+        {/* Login Card directly beneath the overhead lamp shade */}
+        <div className="relative z-20 mx-auto w-full max-w-[440px]">
           <form
             onSubmit={submit}
             className="relative space-y-5 rounded-2xl border bg-[#10141d]/90 p-6 shadow-2xl backdrop-blur-xl transition-all duration-500 sm:p-8"
