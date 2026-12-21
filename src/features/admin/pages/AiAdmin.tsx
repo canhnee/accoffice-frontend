@@ -1,3 +1,4 @@
+import { ValidityButton } from '../../ai/DocumentReview';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '@/shared/api/httpClient';
 import type { Account } from './Users';
@@ -142,6 +143,7 @@ export function AiAdmin({accounts}:{accounts:Account[]}) {
                     <input type="checkbox" checked={s.enabled} disabled={busy} aria-label={"Cho AI tra cứu: "+s.title} onChange={()=>void toggle(s)} className="accent-[#1E3A5F]"/>
                     Cho AI tra cứu
                   </label>
+                  {s.enabled && s.status === 'READY' && s.activeVersion && <ValidityButton key={s.activeVersion} id={s.id} version={s.activeVersion} title={s.title} />}
                   <button className="btn text-xs" disabled={!s.enabled||busy||indexing} onClick={()=>void reindex(s)}>
                     {s.status==='FAILED'?'Thử nạp lại':'Nạp lại cho AI'}
                   </button>
