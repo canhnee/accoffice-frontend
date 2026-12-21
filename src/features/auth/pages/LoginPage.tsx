@@ -5,6 +5,8 @@ import { getAccessToken, post, setSessionTokens } from '@/shared/api/httpClient'
 import { Brand } from '@/app/layouts/Brand';
 
 const LAMP_HUES = [45, 182, 345, 150, 220] as const;
+// Default ON (color 1) -> OFF -> color 2 -> ... -> last color -> OFF -> repeat
+const LAMP_SEQUENCE: readonly (number | null)[] = [0, null, 1, 2, 3, 4, null];
 
 function parseLockoutSeconds(msg: string): number {
   const minSec = msg.match(/Thử lại sau\s+(\d+)\s+phút\s+(\d+)\s+giây/i);
@@ -31,12 +33,12 @@ export function LoginPage() {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message] = useState(() => sessionStorage.getItem('loginMessage'));
-  // Start with the lamp off (-1); pulling the cord turns it on, cycles hues, then turns it off again
-  const [lampStep, setLampStep] = useState<number>(-1);
+  const [seqIdx, setSeqIdx] = useState<number>(0);
   const [cordPulling, setCordPulling] = useState(false);
 
-  const lampOn = lampStep >= 0;
-  const activeHue = lampOn ? LAMP_HUES[lampStep % LAMP_HUES.length] : 220;
+  const hueIdx = LAMP_SEQUENCE[seqIdx];
+  const lampOn = hueIdx !== null;
+  const activeHue = hueIdx !== null ? LAMP_HUES[hueIdx] : 220;
 
   useEffect(() => {
     if (lockSeconds <= 0) return;
@@ -51,11 +53,7 @@ export function LoginPage() {
   function handlePullCord() {
     setCordPulling(true);
     window.setTimeout(() => setCordPulling(false), 260);
-    setLampStep(prev => {
-      if (prev < 0) return 0;
-      if (prev >= LAMP_HUES.length - 1) return -1;
-      return prev + 1;
-    });
+    setSeqIdx(prev => (prev + 1) % LAMP_SEQUENCE.length);
   }
 
   async function submit(e: FormEvent) {
