@@ -14,13 +14,16 @@ export class AiStreamError extends Error {
 }
 
 const routeLabels: Record<string,string> = {
+  FEATURE_NAVIGATION: 'Đang kiểm tra danh mục chức năng AccOffice…',
   DOCUMENTS: 'Đang tìm tài liệu được phép đọc…',
   BHXH: 'Đang tra danh mục BHXH…',
   PERSONAL: 'Đang tra mã số thuế cá nhân…',
   BUSINESS: 'Đang tra mã số thuế doanh nghiệp…',
   VAT: 'Đang tính VAT…',
   INVOICE_NAVIGATION: 'Đang mở hướng dẫn tìm mẫu hóa đơn…',
+  INVOICE_LOOKUP: 'Đang kiểm tra phạm vi tra cứu hóa đơn…',
   PERSONAL_FILES: 'Đang đếm tệp của bạn…',
+  FILE_SCOPE: 'Đang kiểm tra phạm vi kho tệp…',
   INVOICE_SAMPLES: 'Đang tìm mẫu hóa đơn và báo giá…',
   CHAT: 'Đang soạn câu trả lời…',
 };

@@ -19,6 +19,7 @@ import { aiApi, type Conversation, type Message } from './aiApi';
 import { getCurrentSessionId } from '@/shared/api/httpClient';
 import { AiQuotaError, isQuotaRejection, quotaErrorMessage } from './quota';
 import { AiQuotaStatus } from './AiQuotaStatus';
+import { isInternalRoute } from './internalLink';
 import { notifyAiUsageChanged, useAiUsage } from './useAiUsage';
 
 type ActiveRequest = {
@@ -469,7 +470,29 @@ export function AiFloatingWidget() {
                 <p className="whitespace-pre-wrap text-xs leading-5 text-slate-900">{m.content}</p>
               ) : (
                 <div className="[&_a]:font-semibold [&_a]:text-blue-700 [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-blue-900 prose prose-xs max-w-none text-xs leading-5 text-slate-900">
-                  <ReactMarkdown>{m.content || (busy && i === messages.length - 1 ? progress : '')}</ReactMarkdown>
+                  <ReactMarkdown
+                    components={{
+                      a: ({ href, children, ...props }) =>
+                        isInternalRoute(href) ? (
+                          <a
+                            {...props}
+                            href={href}
+                            onClick={e => {
+                              e.preventDefault();
+                              navigate(href);
+                            }}
+                          >
+                            {children}
+                          </a>
+                        ) : (
+                          <a {...props} href={href} target="_blank" rel="noreferrer noopener">
+                            {children}
+                          </a>
+                        ),
+                    }}
+                  >
+                    {m.content || (busy && i === messages.length - 1 ? progress : '')}
+                  </ReactMarkdown>
                 </div>
               )}
 
