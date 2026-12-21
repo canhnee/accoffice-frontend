@@ -468,7 +468,7 @@ export function AiFloatingWidget() {
               {m.role === 'USER' ? (
                 <p className="whitespace-pre-wrap text-xs leading-5 text-slate-900">{m.content}</p>
               ) : (
-                <div className="prose prose-xs max-w-none text-xs leading-5 text-slate-900">
+                <div className="[&_a]:font-semibold [&_a]:text-blue-700 [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-blue-900 prose prose-xs max-w-none text-xs leading-5 text-slate-900">
                   <ReactMarkdown>{m.content || (busy && i === messages.length - 1 ? progress : '')}</ReactMarkdown>
                 </div>
               )}
