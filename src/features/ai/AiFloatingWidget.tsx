@@ -346,7 +346,7 @@ export function AiFloatingWidget() {
           </div>
         </div>
 
-        <div className="border-b border-slate-200/80 px-3 py-2">
+        <div className="shrink-0">
           <AiQuotaStatus query={usageQuery} compact />
         </div>
 
