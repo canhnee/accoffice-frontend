@@ -1,3 +1,4 @@
+import { PreferencesButton } from './PreferencesButton';
 import { ReviewButton } from './DocumentReview';
 import type { LookupMode } from './aiApi';
 
@@ -13,7 +14,7 @@ export function LookupSelect({ mode, busy, setMode }: Props) {
         <option value="INTERNAL">Tài liệu nội bộ</option>
         <option value="GENERAL">Chat thường</option>
       </select>
-    <ReviewButton busy={busy} />
+    <ReviewButton busy={busy} /><PreferencesButton busy={busy} />
     </>
   );
 }

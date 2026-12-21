@@ -3,17 +3,17 @@ import { createPortal } from 'react-dom';
 import { apiFetch, post } from '@/shared/api/httpClient';
 
 type Approval = { version: string; family: string; validFrom: string; validUntil: string | null };
-type Source = Partial<Approval> & { id: number; title: string; version: string; ambiguous: boolean };
+export type Source = Partial<Approval> & { id: number; title: string; version: string; ambiguous: boolean };
 type Result = {
   document: Source;
   checkedAt: string;
   passages: { id: number; number: number; heading: string; content: string }[];
 };
 const input = 'block w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
-const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
-const display = (date: string) => date.split('-').reverse().join('/');
+export const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+export const display = (date: string) => date.split('-').reverse().join('/');
 
-function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+export function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
   return createPortal(

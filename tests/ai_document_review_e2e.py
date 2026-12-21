@@ -1,5 +1,6 @@
 """Run against a disposable test instance with ACC_TEST_ORIGIN and ACC_TEST_ADMIN/PASSWORD."""
 import os
+from datetime import datetime, timezone, timedelta
 from uuid import uuid4
 from playwright.sync_api import expect, sync_playwright
 from ai_rag_e2e import api, toggle_source, login_with_credentials
@@ -24,6 +25,8 @@ with sync_playwright() as pw:
         d=p.get_by_role('dialog')
         d.get_by_label('Mã dùng chung').fill(marker)
         d.get_by_label('Từ ngày').fill('2025-01-01')
+        day = datetime.now(timezone(timedelta(hours=7))).date().isoformat()
+        d.get_by_label('Đến hết ngày').fill('2099-12-31')
         with p.expect_response(lambda r: '/documents/' in r.url and r.request.method=='PUT') as r:
             d.get_by_text('Lưu hiệu lực').click()
         assert r.value.ok
@@ -32,6 +35,28 @@ with sync_playwright() as pw:
             p.set_viewport_size({'width':width,'height':800})
             p.goto(origin+path)
             if path=='/': p.get_by_label('Mở Trợ lý AI').click()
+            bell = p.get_by_role('button', name='Tùy chọn và nhắc hạn')
+            bell.click()
+            d = p.get_by_role('dialog')
+            excel = d.get_by_label('Dùng Excel mặc định')
+            if path == '/ai':
+                if not excel.is_checked(): excel.click()
+                expect(excel).to_be_checked()
+                d.get_by_label('Văn bản cần nhắc').select_option(label=marker+' · 31/12/2099')
+                d.get_by_label('Thời điểm nhắc').fill(day+'T00:00')
+                d.get_by_text('Lưu lịch').click()
+                expect(d.get_by_text('Đến hạn nhắc',exact=False)).to_be_visible()
+                d.get_by_text('Tắt nhắc').click()
+                expect(d.get_by_text('Tắt nhắc')).to_have_count(0)
+            else:
+                expect(excel).to_be_checked()
+                excel.click()
+                expect(excel).not_to_be_checked()
+            d.get_by_text('Đóng',exact=True).click()
+            if path == '/ai':
+                p.get_by_test_id('ai-chat-input').fill('Xuất kết quả vừa lọc')
+                p.get_by_test_id('ai-send').click()
+                expect(p.get_by_text('trong cuộc trò chuyện này', exact=False).first).to_be_visible()
             p.get_by_text('Tra văn bản',exact=True).first.click()
             d.locator('select').select_option(label=marker+' · '+marker)
             d.get_by_placeholder('Ví dụ, Điều 2').fill('dieu 2')
