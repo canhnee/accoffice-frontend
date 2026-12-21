@@ -15,7 +15,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { aiApi, type Conversation, type Message } from './aiApi';
+import { aiApi, type Conversation, type ExportSummary, type Message } from './aiApi';
+import { ExportActionCard } from './ExportActionCard';
 import { getCurrentSessionId } from '@/shared/api/httpClient';
 import { AiQuotaError, isQuotaRejection, quotaErrorMessage } from './quota';
 import { AiQuotaStatus } from './AiQuotaStatus';
@@ -41,6 +42,7 @@ export function AiFloatingWidget() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selected, setSelected] = useState(() => sessionStorage.getItem(selectedKey) ?? '');
   const [messages, setMessages] = useState<Message[]>([]);
+  const [exportsList, setExportsList] = useState<ExportSummary[]>([]);
   const [draft, setDraft] = useState(() => sessionStorage.getItem(draftKey(sessionStorage.getItem(selectedKey) ?? '')) ?? '');
   const [mode, setMode] = useState<LookupMode>('AUTO');
   const rag = mode !== 'GENERAL';
@@ -67,16 +69,23 @@ export function AiFloatingWidget() {
 
   const loadMessages = useCallback(async (id: string, epoch = selectionEpoch.current, allowActiveRequest = '') => {
     if (!id) {
-      if (selectedRef.current === '') setMessages([]);
+      if (selectedRef.current === '') {
+        setMessages([]);
+        setExportsList([]);
+      }
       return;
     }
     const reqEpoch = ++messageLoadEpoch.current;
     try {
-      const list = await aiApi.messages(id);
+      const [list, exp] = await Promise.all([
+        aiApi.messages(id),
+        aiApi.exports(id).catch(() => [] as ExportSummary[]),
+      ]);
       if (selectedRef.current !== id || selectionEpoch.current !== epoch || reqEpoch !== messageLoadEpoch.current) return;
       const active = activeRef.current;
       if (active?.conversationId === id && active.id !== allowActiveRequest) return;
       setMessages(list ?? []);
+      setExportsList(exp ?? []);
     } catch {
       if (selectedRef.current !== id || selectionEpoch.current !== epoch || reqEpoch !== messageLoadEpoch.current) return;
       if (activeRef.current?.conversationId === id && activeRef.current.id !== allowActiveRequest) return;
@@ -163,6 +172,7 @@ export function AiFloatingWidget() {
     selectedRef.current = id;
     setSelected(id);
     setMessages([]);
+    setExportsList([]);
     setDraft(sessionStorage.getItem(draftKey(id)) ?? '');
     setError('');
     setShowHistory(false);
@@ -247,6 +257,11 @@ export function AiFloatingWidget() {
         { conversationId: id, requestId, content, useKnowledge: rag, mode },
         {
           progress: label => { if (isCurrent()) setProgress(label); },
+          onExport: item => {
+            if (isCurrent()) {
+              setExportsList(v => (v.some(x => x.id === item.id) ? v.map(x => (x.id === item.id ? item : x)) : [...v, item]));
+            }
+          },
           delta: text => {
             if (isCurrent()) {
               setMessages(v => v.map(m => (m.id === localBot.id ? { ...m, content: m.content + text } : m)));
@@ -496,6 +511,15 @@ export function AiFloatingWidget() {
                 </div>
               )}
 
+              {exportsList.filter(ex => ex.messageId === m.id).map(ex => (
+                <ExportActionCard
+                  key={ex.id}
+                  item={ex}
+                  compact
+                  onUpdated={updated => setExportsList(v => v.map(x => (x.id === updated.id ? updated : x)))}
+                />
+              ))}
+
               {m.status === 'FAILED' && (
                 <div className="mt-1.5 text-[11px] text-rose-600">
                   Gián đoạn.{' '}
@@ -545,6 +569,14 @@ export function AiFloatingWidget() {
             </article>
           ))
         )}
+        {exportsList.filter(ex => !messages.some(m => m.id === ex.messageId)).map(ex => (
+          <ExportActionCard
+            key={ex.id}
+            item={ex}
+            compact
+            onUpdated={updated => setExportsList(v => v.map(x => (x.id === updated.id ? updated : x)))}
+          />
+        ))}
         <div ref={bottomRef} />
       </div>
 

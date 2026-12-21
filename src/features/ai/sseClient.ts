@@ -20,6 +20,8 @@ const routeLabels: Record<string,string> = {
   PERSONAL: 'Đang tra mã số thuế cá nhân…',
   BUSINESS: 'Đang tra mã số thuế doanh nghiệp…',
   BUSINESS_FILTER: 'Đang lọc danh sách doanh nghiệp vừa tra…',
+  EXPORT_PREPARE: 'Đang chuẩn bị xem trước file Excel…',
+  WORKFLOW: 'Đang điều phối chuỗi công cụ…',
   VAT: 'Đang tính VAT…',
   INVOICE_NAVIGATION: 'Đang mở hướng dẫn tìm mẫu hóa đơn…',
   INVOICE_LOOKUP: 'Đang kiểm tra phạm vi tra cứu hóa đơn…',
@@ -31,6 +33,7 @@ const routeLabels: Record<string,string> = {
 
 type StreamHandlers = {
   progress?: (label: string) => void;
+  onExport?: (payload: Record<string, unknown>) => void;
   delta: (text: string) => void;
   terminal: (event: AiTerminalEvent) => void;
   signal?: AbortSignal;
@@ -73,6 +76,12 @@ export async function readAiEventStream(body: ReadableStream<Uint8Array>, handle
     }
     if (name === 'delta') {
       handlers.delta(typeof value === 'string' ? value : String(value ?? ''));
+      return;
+    }
+    if (name === 'export') {
+      if (value && typeof value === 'object') {
+        handlers.onExport?.(value as Record<string, unknown>);
+      }
       return;
     }
     if (name === 'done' || name === 'duplicate' || name === 'source_invalidated' || name === 'error') {
