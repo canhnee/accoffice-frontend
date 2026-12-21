@@ -19,6 +19,7 @@ const routeLabels: Record<string,string> = {
   BHXH: 'Đang tra danh mục BHXH…',
   PERSONAL: 'Đang tra mã số thuế cá nhân…',
   BUSINESS: 'Đang tra mã số thuế doanh nghiệp…',
+  BUSINESS_FILTER: 'Đang lọc danh sách doanh nghiệp vừa tra…',
   VAT: 'Đang tính VAT…',
   INVOICE_NAVIGATION: 'Đang mở hướng dẫn tìm mẫu hóa đơn…',
   INVOICE_LOOKUP: 'Đang kiểm tra phạm vi tra cứu hóa đơn…',
