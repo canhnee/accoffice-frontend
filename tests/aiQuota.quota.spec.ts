@@ -307,7 +307,7 @@ test('disabled-account 403 is explained and retains the unsent draft', async ({ 
   const state = await mockApi(page, { aiDisabled: true });
   state.chatMode = 'disabled';
   await page.goto('/ai');
-  await expect(page.getByText(/AI đã bị quản trị viên tắt/).first()).toBeVisible();
+  await expect(page.getByRole('status', { name: /AI đã bị quản trị viên tắt/ }).first()).toBeVisible();
   const input = page.getByTestId('ai-chat-input');
   await input.fill('Giữ câu hỏi khi tài khoản bị tắt');
   await page.getByTestId('ai-send').click();
@@ -318,8 +318,8 @@ test('disabled-account 403 is explained and retains the unsent draft', async ({ 
 test('exhausted token budget does not disable chat input because local tools remain available', async ({ page }) => {
   await mockApi(page, { tokenExhausted: true });
   await page.goto('/ai');
-  await expect(page.getByText(/Ngân sách token đã hết/).first()).toBeVisible();
-  await expect(page.getByText(/Token: còn 0\/5\.000/).first()).toBeVisible();
+  await expect(page.getByRole('status', { name: /Ngân sách token đã hết/ }).first()).toBeVisible();
+  await expect(page.getByRole('status', { name: /Token: còn 0\/5\.000/ }).first()).toBeVisible();
   await page.getByTestId('ai-chat-input').fill('Tính VAT 1.000.000');
   await expect(page.getByTestId('ai-send')).toBeEnabled();
 });
@@ -339,8 +339,8 @@ test('usage refreshes across midnight and shows the new daily remaining amount',
   const state = await mockApi(page);
   state.rollOnRefresh = true;
   await page.goto('/ai');
-  await expect(page.getByText(/Còn 5\/8 lượt hỏi chat hôm nay/).first()).toBeVisible();
-  await expect(page.getByText(/Còn 8\/8 lượt hỏi chat hôm nay/).first()).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole('status', { name: /Còn 5\/8 lượt hỏi chat hôm nay/ }).first()).toBeVisible();
+  await expect(page.getByRole('status', { name: /Còn 8\/8 lượt hỏi chat hôm nay/ }).first()).toBeVisible({ timeout: 5_000 });
 });
 
 test('OCR limit rejection is distinct, keeps the selected file, and refreshes usage', async ({ page }) => {
@@ -373,7 +373,7 @@ test('chat status remains visible and the UI has no horizontal overflow at targe
   for (const width of [320, 375, 768, 1366]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/ai');
-    await expect(page.getByText(/Còn 5\/8 lượt hỏi chat hôm nay/).first()).toBeVisible();
+    await expect(page.getByRole('status', { name: /Còn 5\/8 lượt hỏi chat hôm nay/ }).first()).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     expect(overflow, `horizontal overflow at ${width}px`).toBe(false);
     if (width === 320) {
@@ -455,13 +455,14 @@ for (const widget of [false, true]) {
       expect(data).toContain(calls === 0 ? 'AUTO_DOCUMENT' : 'CONTRACT');
       calls++;
       await route.fulfill(ok(calls === 1
-        ? { documentType: 'INVOICE', fields: { sellerName: 'HelixTest', sellerTaxId: '0011111111' } }
+        ? { documentType: 'INVOICE', fields: { sellerName: 'HelixTest', sellerTaxId: '0011111111', buyerTaxId: '0022222222',
+          subtotal: '1.000.000', vatAmount: '80.000', totalAmount: '1.080.001' } }
         : { documentType: 'CONTRACT', fields: { contractNumber: '00099' } }));
     });
     const lookups: string[] = [];
     await page.route('**/api/tax/mst/**', async route => {
       lookups.push(new URL(route.request().url()).pathname);
-      await route.fulfill(ok({ name: 'Doanh nghiệp thử' }));
+      await route.fulfill(ok({ name: 'Doanh nghiệp thử', mst: '0011111111' }));
     });
     if (widget) await page.setViewportSize({ width: 320, height: 740 });
     await page.goto(widget ? '/' : '/ai');
@@ -483,10 +484,20 @@ for (const widget of [false, true]) {
     await question.fill('Công ty bán hàng là ai?');
     await question.press('Enter');
     await expect(panel.getByText('Người bán · HelixTest')).toBeVisible();
+    await question.fill('MST của họ?');
+    await question.press('Enter');
+    await expect(panel.getByText('MST người bán · 0011111111')).toBeVisible();
+    await question.fill('Còn bên mua?');
+    await question.press('Enter');
+    await expect(panel.getByText('MST người mua · 0022222222')).toBeVisible();
+    await panel.getByLabel(/Thuế suất trên hóa đơn/).selectOption('8');
+    await expect(panel.getByText(/VAT khớp mức 8%/)).toBeVisible();
+    await expect(panel.getByText(/Tổng thanh toán lệch \+1 VND/)).toBeVisible();
     expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(lookups).toEqual([]);
     await panel.getByRole('button', { name: /Tra VietQR.*0011111111/ }).click();
     await expect(panel.getByText(/Doanh nghiệp thử/)).toBeVisible();
+    await expect(panel.getByText(/Tên khác chứng từ/)).toBeVisible();
     expect(lookups).toEqual(['/api/tax/mst/0011111111']);
     await panel.getByLabel('Loại chứng từ').selectOption('CONTRACT');
     await expect(consent).not.toBeChecked();
@@ -538,4 +549,63 @@ test('chat OCR handles quota errors and discards late documents', async ({ page 
   release();
   await expect(panel.getByRole('checkbox')).toBeDisabled();
   await expect(panel.getByText('000123456789')).toHaveCount(0);
+});
+
+
+test('chat transfers fields once and preserves manual edits and skipped fields', async ({page}) => {
+  await mockApi(page);
+  await page.route('**/api/templates', route => route.fulfill(ok([{id:7, name:'Mẫu phiếu thử', category:'FORM', provider:'Test',
+    fields:['sellerTaxId','buyerTaxId','sellerName','custom'].map((key,id) => ({id,key,label:key,kind:'text',required:false}))}])));
+  let calls = 0;
+  await page.route('**/api/ai/ocr', route => {
+    calls++;
+    return route.fulfill(ok({documentType:'INVOICE',fields:{sellerTaxId:'0011111111',buyerTaxId:'0022222222',sellerName:'HelixTest'}}));
+  });
+  await page.goto('/ai');
+  await page.getByRole('button',{name:'Đọc chứng từ'}).click();
+  const panel = page.getByRole('dialog',{name:'Đọc chứng từ'});
+  await panel.getByLabel('Chọn chứng từ').setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from('test')});
+  await panel.getByRole('checkbox').check();
+  await panel.getByRole('button',{name:'Phân tích chứng từ'}).click();
+  await panel.getByRole('button',{name:'Chuyển sang Biểu mẫu'}).click();
+  await expect(page).toHaveURL(/\/documents$/);
+  await page.getByRole('button',{name:'Mẫu phiếu thử'}).click();
+  const target = (name:string) => page.getByRole('textbox',{name,exact:true});
+  await expect(page.getByLabel('Giá trị cho sellerTaxId')).toHaveValue('0011111111');
+  await target('buyerTaxId').fill('manual');
+  await target('buyerTaxId').clear();
+  await expect(page.getByLabel('Nguồn cho buyerTaxId')).toHaveCount(0);
+  await page.getByLabel('Nguồn cho sellerName').selectOption('');
+  await page.getByLabel('Nguồn cho custom').selectOption('sellerName');
+  await page.getByLabel('Giá trị cho custom').fill('Edited');
+  await page.getByRole('button',{name:'Áp dụng vào trường còn trống'}).click();
+  await expect(target('sellerTaxId')).toHaveValue('0011111111');
+  await expect(target('buyerTaxId')).toHaveValue('');
+  await expect(target('sellerName')).toHaveValue('');
+  await expect(target('custom')).toHaveValue('Edited');
+  await expect(page.getByText(/Dữ liệu từ chat/)).toHaveCount(0);
+  expect(calls).toBe(1);
+});
+
+test('direct contract OCR keeps the two parties distinct and applies a corrected field', async ({page}) => {
+  await mockApi(page);
+  await page.route('**/api/templates', route => route.fulfill(ok([{id:7,name:'Mẫu phiếu thử',category:'FORM',provider:'Test',
+    fields:['partyATaxId','partyBTaxId'].map((key,id) => ({id,key,label:key,kind:'text',required:false}))}])));
+  await page.route('**/api/ai/ocr', route => {
+    expect(route.request().postDataBuffer()?.toString()).toContain('"documentType":"CONTRACT"');
+    return route.fulfill(ok({documentType:'CONTRACT',fields:{partyATaxId:'0011111111',partyBTaxId:'0022222222'}}));
+  });
+  await page.goto('/documents');
+  await page.getByRole('button',{name:'Mẫu phiếu thử'}).click();
+  await page.getByLabel('Loại giấy tờ').selectOption('CONTRACT');
+  const file = page.locator('input[type=file]').first();
+  expect(await file.evaluate(el => (el as HTMLInputElement).multiple)).toBe(false);
+  await file.setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from('test')});
+  await page.getByRole('checkbox',{name:/Tôi đồng ý gửi tài liệu/}).check();
+  await page.getByRole('button',{name:'Phân tích tài liệu'}).click();
+  await page.getByRole('textbox',{name:'MST bên B',exact:true}).fill('0033333333');
+  await expect(page.getByLabel('Giá trị cho partyBTaxId')).toHaveValue('0033333333');
+  await page.getByRole('button',{name:'Áp dụng vào trường còn trống'}).click();
+  await expect(page.getByRole('textbox',{name:'partyATaxId',exact:true})).toHaveValue('0011111111');
+  await expect(page.getByRole('textbox',{name:'partyBTaxId',exact:true})).toHaveValue('0033333333');
 });

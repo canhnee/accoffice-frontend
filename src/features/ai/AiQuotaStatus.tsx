@@ -62,6 +62,7 @@ export function AiQuotaStatus({
           tokenLeft !== null && usage.chatTokensLimit !== null
             ? `Token: còn ${formatCount(tokenLeft)}/${formatCount(usage.chatTokensLimit)}`
             : null,
+          tokenLeft === 0 && left > 0 ? 'Ngân sách token đã hết. Công cụ xử lý tại chỗ vẫn dùng được.' : null,
           `Làm mới lúc ${reset} (giờ Việt Nam)`,
         ]
           .filter(Boolean)
@@ -80,7 +81,7 @@ export function AiQuotaStatus({
         title={tooltip}
         aria-label={tooltip}
         className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
-          disabled || exhausted
+          disabled || exhausted || tokenLeft === 0
             ? 'border border-amber-200 bg-amber-50 text-amber-800'
             : 'bg-slate-100 text-slate-700'
         }`}

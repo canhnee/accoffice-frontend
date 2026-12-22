@@ -1,3 +1,4 @@
+import { DocumentTransfer } from '@/features/ai/DocumentTransfer';
 import { Activity, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useRoutes, type RouteObject } from 'react-router-dom';
 import { LayoutGrid, LogOut, Menu, Pin, PinOff, Shield, X } from 'lucide-react';
@@ -384,7 +385,8 @@ export function AppShell({ pages }: { pages: RouteObject[] }) {
 
       {error && <div className="mx-auto mt-3 max-w-7xl px-4"><p role="alert" className="error">{error}</p></div>}
 
-      <main key={user.id + user.role} className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-5 sm:px-6 sm:py-6">
+      <DocumentTransfer key={user.id + user.role}>
+      <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-5 sm:px-6 sm:py-6">
         {Array.from(views, view => {
           const active = view === activeView;
           // Never retain password forms, including the admin user editor.
@@ -402,6 +404,7 @@ export function AppShell({ pages }: { pages: RouteObject[] }) {
       </main>
 
       {pathname !== '/ai' && <AiFloatingWidget />}
+      </DocumentTransfer>
     </div>
   );
 }

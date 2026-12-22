@@ -1,3 +1,7 @@
+import { DocumentFill } from './DocumentFill';
+import { useDocumentTransfer } from '../ai/DocumentTransfer';
+import { DocumentChecks } from '../ai/OcrReview';
+import { labels, types, type Kind, type Extraction } from '../ai/documentFields';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -28,33 +32,7 @@ import {
 type SuggestedField = ReturnType<typeof suggest>[number];
 type PackageItem = { label: string; price: number };
 type BusinessMst = { mst: string; name: string; address: string; status: string; shortName: string };
-type DkkdData = {
-  mst: string;
-  companyName: string;
-  address: string;
-  representative: string;
-  position: string;
-  idNumber: string;
-  issueDate: string;
-  issuePlace: string;
-  phone: string;
-  email: string;
-  dateOfBirth?: string;
-  permanentAddress?: string;
-};
-type InvoiceData = {
-  invoiceNumber: string;
-  invoiceSeries: string;
-  invoiceDate: string;
-  sellerName: string;
-  sellerTaxId: string;
-  buyerName: string;
-  buyerTaxId: string;
-  subtotal: string;
-  vatAmount: string;
-  totalAmount: string;
-};
-const invoiceFieldLabels: Record<keyof InvoiceData, string> = {
+const invoiceFieldLabels: Record<string, string> = {
   invoiceNumber: 'Số hóa đơn',
   invoiceSeries: 'Ký hiệu hóa đơn',
   invoiceDate: 'Ngày hóa đơn',
@@ -86,25 +64,6 @@ function matchMstField(field: { key: string; label: string }, biz: BusinessMst):
   if (/viet tat|short/.test(target)) return biz.shortName || biz.name;
   if (/ten.*(cong ty|doanh nghiep|don vi|khach hang|ben b|doi tac)|company|ten_dn|ten_cty/.test(target)) {
     return biz.name;
-  }
-  return null;
-}
-
-function matchDkkdField(field: { key: string; label: string }, data: DkkdData): string | null {
-  const target = foldVietnamese(field.key + ' ' + field.label);
-  if (/\bmst\b|ma so thue|tax.?code/.test(target)) return data.mst || null;
-  if (/nguoi dai dien|dai dien|giam doc|ho ten/.test(target)) return data.representative || null;
-  if (/chuc vu|position/.test(target)) return data.position || null;
-  if (/cccd|cmnd|ho chieu|so giay to|id_number/.test(target)) return data.idNumber || null;
-  if (/ngay cap/.test(target)) return data.issueDate || null;
-  if (/ngay sinh|date of birth/.test(target)) return data.dateOfBirth || null;
-  if (/noi cap/.test(target)) return data.issuePlace || null;
-  if (/dien thoai|sdt|phone|tel/.test(target)) return data.phone || null;
-  if (/email|thu dien tu/.test(target)) return data.email || null;
-  if (/dia chi thuong tru|permanent address/.test(target)) return data.permanentAddress || null;
-  if (/dia chi|address/.test(target)) return data.address || null;
-  if (/ten.*(cong ty|doanh nghiep|don vi|khach hang|ben b|doi tac|giao dich)|company|ten_dn|ten_cty/.test(target)) {
-    return data.companyName || null;
   }
   return null;
 }
@@ -401,12 +360,15 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
   const [mstBusy, setMstBusy] = useState(false);
   const [mstNotice, setMstNotice] = useState('');
   const [ocrFiles, setOcrFiles] = useState<File[]>([]);
-  const [ocrDocumentType, setOcrDocumentType] = useState<'BUSINESS_LICENSE' | 'IDENTITY_CARD' | 'INVOICE'>('BUSINESS_LICENSE');
+  const [ocrDocumentType, setOcrDocumentType] = useState<Kind>('BUSINESS_LICENSE');
   const [ocrPreviews, setOcrPreviews] = useState<Array<{ name: string; url: string; type: string }>>([]);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrNotice, setOcrNotice] = useState('');
   const [ocrConsent, setOcrConsent] = useState(false);
-  const [ocrResult, setOcrResult] = useState<DkkdData | InvoiceData | null>(null);
+  const [ocrResult, setOcrResult] = useState<Record<string,string> | null>(null);
+  const transfer = useDocumentTransfer();
+  const single = ocrDocumentType === 'INVOICE' || ocrDocumentType === 'CONTRACT';
+  const fieldLabels = ocrDocumentType === 'INVOICE' ? invoiceFieldLabels : labels[ocrDocumentType];
   const ocrRequestSeq = useRef(0);
   useEffect(() => {
     const previews = ocrFiles.map(file => ({ name: file.name, url: URL.createObjectURL(file), type: file.type }));
@@ -445,6 +407,16 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
   }, [templates, categoryFilter, providerFilter, search]);
 
   const activeTemplate = localSample?.template ?? templates.find(t => t.id === selectedId) ?? null;
+  const templateKey = activeTemplate ? activeTemplate.id + "/" + activeTemplate.name : "";
+  useEffect(() => {
+    ocrRequestSeq.current++;
+    setOcrBusy(false);
+    setOcrFiles([]);
+    setOcrResult(null);
+    setOcrConsent(false);
+    setOcrNotice('');
+  }, [templateKey]);
+
   const activeBuffer = localSample ? localSample.buffer : (selectedId !== null ? bufferCache[selectedId] : undefined);
 
   const entities = entitiesQuery.data ?? [];
@@ -634,7 +606,7 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
   async function handleOcrFill() {
     if (!activeTemplate || !ocrFiles.length) return;
     if (!ocrConsent) { setError('Hãy xác nhận đồng ý gửi tài liệu đến dịch vụ AI bên ngoài.'); return; }
-    if (ocrDocumentType === 'INVOICE' && ocrFiles.length !== 1) { setError('Hãy chọn đúng 1 tệp để phân tích hóa đơn.'); return; }
+    if (single && ocrFiles.length !== 1) { setError('Hãy chọn đúng 1 tệp để phân tích.'); return; }
     const requestSeq = ++ocrRequestSeq.current;
     setError(''); setOcrNotice(''); setOcrResult(null); setOcrBusy(true);
     try {
@@ -642,12 +614,10 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
       ocrFiles.forEach(f => form.append('files', f));
       const requestId = crypto.randomUUID();
       form.append('request', new Blob([JSON.stringify({ documentType: ocrDocumentType, consent: true, requestId })], { type: 'application/json' }));
-      const response = await apiFetch<{ documentType: string; fields: DkkdData | InvoiceData; model: string }>('/ai/ocr', { method: 'POST', body: form });
+      const response = await apiFetch<Extraction>('/ai/ocr', { method: 'POST', body: form });
       if (requestSeq !== ocrRequestSeq.current) return;
+      if (response.documentType !== ocrDocumentType) throw new Error('Loại tài liệu trả về không khớp.');
       setOcrResult(response.fields);
-      setOcrNotice(ocrDocumentType === 'INVOICE'
-        ? 'Hãy đối chiếu với hóa đơn gốc. Kết quả chỉ dùng để xem và sửa tạm thời.'
-        : 'Đã phân tích. Hãy kiểm tra và chỉnh sửa dữ liệu trước khi áp dụng vào biểu mẫu.');
     } catch (e) {
       if (requestSeq !== ocrRequestSeq.current) return;
       const code = e instanceof ApiError ? e.code : e instanceof AiQuotaError ? e.code : undefined;
@@ -658,20 +628,15 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
     }
   }
 
-  function applyOcrResult() {
-    if (!activeTemplate || !ocrResult || ocrDocumentType === 'INVOICE' || 'invoiceNumber' in ocrResult) return;
-    let matched = 0;
+  function applyOcrResult(patch: Record<string,string>) {
     setValues(prev => {
       const next = { ...prev };
-      for (const field of activeTemplate.fields) {
-        if (field.kind === 'checkbox' || editedKeys[field.key] || String(prev[field.key] ?? '').trim()) continue;
-        const value = matchDkkdField(field, ocrResult);
-        if (value) { next[field.key] = value; matched++; }
+      for (const [key,value] of Object.entries(patch)) {
+        if (!editedKeys[key] && !String(prev[key] ?? '').trim()) next[key] = value;
       }
       return next;
     });
-    if (ocrResult.mst && !mstInput.trim()) setMstInput(ocrResult.mst);
-    setOcrNotice(matched ? `Đã áp dụng ${matched} trường còn trống; dữ liệu bạn đã nhập được giữ nguyên.` : 'Không có trường còn trống phù hợp để áp dụng.');
+    setOcrNotice('Đã áp dụng dữ liệu vào các ô trống. Hãy kiểm tra trước khi xuất tệp.');
   }
 
   async function handleCopyFormInfo() {
@@ -701,7 +666,7 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
     }
   }
 
-  if (previewBlob && activeTemplate) {
+  if (previewBlob && activeTemplate && !transfer.pending) {
     return (
       <section className="panel p-5">
         <Preview file={previewBlob} name={activeTemplate.name} back={() => setPreviewBlob(null)} />
@@ -711,6 +676,16 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
 
   return (
     <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
+      {transfer.pending && <section className="min-w-0 space-y-2 rounded-xl border bg-sky-50 p-4 lg:col-span-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Dữ liệu từ chat · {types[transfer.pending.documentType]}</h2>
+          <button type="button" className="btn" onClick={transfer.discard}>Hủy chuyển</button>
+        </div>
+        <p className="text-sm">Chọn mẫu để xem trước. Dữ liệu chờ tối đa 5 phút hoặc đến khi bạn rời trang.</p>
+        {activeTemplate && <DocumentFill key={templateKey + transfer.pending.transferId} template={activeTemplate}
+          result={transfer.pending} values={values} edited={editedKeys}
+          apply={patch => { applyOcrResult(patch); transfer.discard(); setPreviewBlob(null); }} />}
+      </section>}
       <aside className="panel space-y-4 p-4">
         <div className="space-y-2">
           <label className="field">
@@ -881,19 +856,19 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
                   <label className="field min-w-[200px] flex-1">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                       <Sparkles size={14} className="text-[#1E3A5F]" />
-                      {ocrDocumentType === 'INVOICE' ? 'Hóa đơn cần đọc (chọn đúng 1 tệp)' : 'Tài liệu cần đọc (tối đa 10 ảnh hoặc trang PDF)'}
+                      {single ? types[ocrDocumentType] + ' cần đọc (chọn đúng 1 tệp)' : 'Tài liệu cần đọc (tối đa 10 ảnh hoặc trang PDF)'}
                     </span>
                     <input
-                      key={ocrDocumentType}
+                      key={ocrDocumentType + templateKey}
                       type="file"
-                      multiple={ocrDocumentType !== 'INVOICE'}
+                      multiple={!single}
                       accept=".png,.jpg,.jpeg,.webp,.pdf"
                       className="file:mr-3 file:rounded file:border-0 file:bg-[#EDF2F7] file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-[#1E3A5F]"
                       onChange={e => {
                         const selected = Array.from(e.target.files ?? []);
-                        const maxFiles = ocrDocumentType === 'INVOICE' ? 1 : 10;
+                        const maxFiles = single ? 1 : 10;
                         if (selected.length > maxFiles) {
-                          setError(ocrDocumentType === 'INVOICE' ? 'Hóa đơn chỉ được chọn đúng 1 tệp.' : 'Mỗi lượt chỉ chọn tối đa 10 tệp.');
+                          setError(single ? 'Chỉ được chọn đúng 1 tệp.' : 'Mỗi lượt chỉ chọn tối đa 10 tệp.');
                           e.currentTarget.value = '';
                           ocrRequestSeq.current++;
                           setOcrFiles([]);
@@ -922,11 +897,11 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
                     setOcrConsent(false);
                     setOcrResult(null);
                     setOcrNotice('');
-                  }}><option value="BUSINESS_LICENSE">Đăng ký doanh nghiệp</option><option value="IDENTITY_CARD">Giấy tờ tùy thân</option><option value="INVOICE">Hóa đơn</option></select></label>
+                  }}><option value="BUSINESS_LICENSE">Đăng ký doanh nghiệp</option><option value="IDENTITY_CARD">Giấy tờ tùy thân</option><option value="INVOICE">Hóa đơn</option><option value="CONTRACT">Hợp đồng</option></select></label>
                   <button
                     type="button"
                     className="btn"
-                    disabled={!ocrFiles.length || (ocrDocumentType === 'INVOICE' && ocrFiles.length !== 1) || !ocrConsent || ocrBusy}
+                    disabled={!ocrFiles.length || (single && ocrFiles.length !== 1) || !ocrConsent || ocrBusy}
                     onClick={() => void handleOcrFill()}
                   >
                     {ocrBusy ? 'Đang phân tích…' : 'Phân tích tài liệu'}
@@ -938,15 +913,27 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
                   <span>Tôi đồng ý gửi tài liệu đã chọn đến dịch vụ AI bên ngoài để phân tích. Tài liệu không được lưu lâu dài trong AccOffice.</span>
                 </label>
                 {ocrFiles.length > 0 && <div className="mt-2 grid gap-2 sm:grid-cols-3">{ocrFiles.map((file, index) => <div key={`${file.name}-${index}`} className="overflow-hidden rounded-lg border border-slate-200 bg-white"><div className="px-2 py-1.5 text-xs text-slate-600">{file.name} · {(file.size / 1024).toFixed(0)} KB</div>{file.type.startsWith('image/')&&ocrPreviews[index]&&<img src={ocrPreviews[index].url} alt={`Xem trước ${file.name}`} className="max-h-36 w-full object-contain"/>}{file.type==='application/pdf'&&ocrPreviews[index]&&<iframe title={`Xem trước ${file.name}`} src={ocrPreviews[index].url} className="h-40 w-full"/>}</div>)}</div>}
-                {ocrResult && ocrDocumentType === 'INVOICE' && 'invoiceNumber' in ocrResult && <div className="mt-3 rounded-lg border border-blue-200 bg-white p-3">
-                  <p className="mb-2 text-xs font-semibold text-slate-700">Kết quả trích xuất hóa đơn — kiểm tra và chỉnh sửa</p>
-                  <div className="grid gap-2 sm:grid-cols-2">{(Object.keys(invoiceFieldLabels) as (keyof InvoiceData)[]).map(key => <label key={key} className="text-xs text-slate-500">{invoiceFieldLabels[key]}<input value={ocrResult[key]} onChange={e => setOcrResult(prev => prev && 'invoiceNumber' in prev ? { ...prev, [key]: e.target.value } : prev)} className="mt-1 w-full rounded border border-slate-200 px-2 py-1.5 text-sm text-slate-800" /></label>)}</div>
-                  <div className="mt-3 flex gap-2"><button type="button" className="btn" onClick={() => setOcrResult(null)}>Hủy kết quả</button><button type="button" className="btn" disabled={ocrBusy} onClick={() => void handleOcrFill()}>Thử lại</button></div>
-                </div>}
-                {ocrResult && ocrDocumentType !== 'INVOICE' && <div className="mt-3 rounded-lg border border-blue-200 bg-white p-3">
-                  <p className="mb-2 text-xs font-semibold text-slate-700">Kết quả trích xuất — hãy xác nhận trước khi áp dụng</p>
-                  <div className="grid gap-2 sm:grid-cols-2">{Object.entries(ocrResult).map(([key, value]) => value ? <label key={key} className="text-xs text-slate-500">{key}<input value={value} onChange={e => setOcrResult(prev => prev ? { ...prev, [key]: e.target.value } : prev)} className="mt-1 w-full rounded border border-slate-200 px-2 py-1.5 text-sm text-slate-800" /></label> : null)}</div>
-                  <div className="mt-3 flex gap-2"><button type="button" className="btn" onClick={applyOcrResult}>Áp dụng vào trường còn trống</button><button type="button" className="btn" onClick={() => setOcrResult(null)}>Hủy kết quả</button><button type="button" className="btn" disabled={ocrBusy} onClick={() => void handleOcrFill()}>Thử lại</button></div>
+                {ocrResult && <div className="mt-3 space-y-3 rounded-lg border border-blue-200 bg-white p-3">
+                  <p className="text-xs font-semibold text-slate-700">Kết quả trích xuất — hãy xác nhận trước khi áp dụng</p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {Object.entries(fieldLabels).map(([key,label]) => <label key={key} className="text-xs text-slate-500">
+                      {label}
+                      <input aria-label={single ? label : key} value={ocrResult[key] ?? ''} onChange={e => setOcrResult({ ...ocrResult, [key]: e.target.value })}
+                        className="mt-1 w-full rounded border border-slate-200 px-2 py-1.5 text-sm text-slate-800" />
+                    </label>)}
+                  </div>
+                  <DocumentChecks result={{ documentType: ocrDocumentType, fields: ocrResult }} />
+                  <DocumentFill template={activeTemplate} values={values} edited={editedKeys}
+                    result={{ documentType: ocrDocumentType, fields: ocrResult }}
+                    apply={patch => {
+                      applyOcrResult(patch);
+                      if (ocrDocumentType === 'BUSINESS_LICENSE' && ocrResult.mst && !mstInput.trim()) setMstInput(ocrResult.mst);
+                      setOcrResult(null);
+                    }} />
+                  <div className="flex gap-2">
+                    <button type="button" className="btn" onClick={() => setOcrResult(null)}>Hủy kết quả</button>
+                    <button type="button" className="btn" disabled={ocrBusy} onClick={() => void handleOcrFill()}>Thử lại</button>
+                  </div>
                 </div>}
                 {ocrNotice && <p role="status" className="mt-2 text-xs font-medium text-emerald-800">{ocrNotice}</p>}
               </div>

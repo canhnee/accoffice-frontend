@@ -5,88 +5,9 @@ import { AiQuotaStatus } from './AiQuotaStatus';
 import { quotaErrorMessage } from './quota';
 import { notifyAiUsageChanged, useAiUsage } from './useAiUsage';
 
-const types = {
-  INVOICE: 'Hóa đơn', CONTRACT: 'Hợp đồng',
-  BUSINESS_LICENSE: 'Đăng ký doanh nghiệp', IDENTITY_CARD: 'Giấy tờ tùy thân',
-};
-type Kind = keyof typeof types;
-type Extraction = { documentType: Kind; fields: Record<string, string> };
-const labels: Record<Kind, Record<string, string>> = {
-  INVOICE: {
-    invoiceNumber: 'Số hóa đơn', invoiceSeries: 'Ký hiệu', invoiceDate: 'Ngày hóa đơn',
-    sellerName: 'Người bán', sellerTaxId: 'MST người bán', buyerName: 'Người mua',
-    buyerTaxId: 'MST người mua', subtotal: 'Tiền trước thuế', vatAmount: 'Tiền VAT', totalAmount: 'Tổng thanh toán',
-  },
-  CONTRACT: {
-    contractNumber: 'Số hợp đồng', contractDate: 'Ngày ký', partyA: 'Bên A', partyATaxId: 'MST bên A',
-    partyB: 'Bên B', partyBTaxId: 'MST bên B', value: 'Giá trị hợp đồng', startDate: 'Ngày bắt đầu', endDate: 'Ngày kết thúc',
-  },
-  BUSINESS_LICENSE: {
-    companyName: 'Tên doanh nghiệp', mst: 'MST', address: 'Địa chỉ', representative: 'Người đại diện',
-    position: 'Chức vụ', phone: 'Điện thoại', email: 'Email',
-  },
-  IDENTITY_CARD: {
-    idNumber: 'Số giấy tờ', dateOfBirth: 'Ngày sinh', issueDate: 'Ngày cấp', issuePlace: 'Nơi cấp',
-    permanentAddress: 'Thường trú',
-  },
-};
-
-function answer(result: Extraction, question: string) {
-  const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, ' ').trim();
-  const q = fold(question).replace(/ma so thue/g, 'mst').replace(/ban hang/g, 'ban')
-    .replace(/(?:cong ty|don vi|ben) (ban|mua)/g, 'nguoi $1').replace(/thue gtgt/g, 'vat');
-  const entries = Object.entries(labels[result.documentType]);
-  if (q.includes('mst') && /tra cuu|tra mst/.test(q) && result.documentType !== 'IDENTITY_CARD')
-    return 'Kiểm tra mã và bấm Tra VietQR bên dưới cho đúng doanh nghiệp.';
-  const matches = entries.filter(([key, label]) => {
-    const name = fold(label);
-
-    if (q.includes('mst')) {
-      if (key === 'mst') return true;
-      if (key.endsWith('TaxId')) return !/ban|mua|ben a|ben b/.test(q) || q.includes(name.replace('mst ', '').replace('nguoi ', ''));
-      return false;
-    }
-    if ((' ' + q + ' ').includes(' ' + name + ' ')) return true;
-    return (key === 'vatAmount' && /\bvat\b/.test(q)) ||
-      (key === 'totalAmount' && /tong tien|tong cong/.test(q)) ||
-      (key === 'idNumber' && /cccd|can cuoc/.test(q));
-  });
-  const ids = matches.filter(([key]) => key.endsWith('TaxId'));
-  const fields = ids.length ? ids : matches;
-  if (!fields.length) return 'Hãy hỏi theo tên trường trong bảng, ví dụ “' + entries[0][1] + ' là gì?”.';
-  return fields.map(([key, label]) => label + ' · ' + (result.fields[key] || 'Không đọc được')).join('\n');
-}
-
-function BusinessLookup({ result }: { result: Extraction }) {
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
-  const codes = Object.entries(labels[result.documentType])
-    .filter(([key]) => key === 'mst' || key.endsWith('TaxId'))
-    .map(([key, label]) => ({ label, code: result.fields[key]?.trim() }))
-    .filter(({ code }) => /^\d{10}(-\d{3})?$/.test(code));
-  if (!codes.length) return null;
-
-  async function lookup(code: string) {
-    setBusy(true);
-    setNotice('');
-    try {
-      const biz = await apiFetch<{ name: string; address: string; status: string }>('/tax/mst/' + code);
-      setNotice([code, biz.name, biz.address, biz.status].filter(Boolean).join(' · '));
-    } catch (e) {
-      setNotice(e instanceof ApiError ? e.message : 'Chưa tra được doanh nghiệp. Vui lòng thử lại.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <section className="space-y-2 border-t pt-3">
-    <p className="text-xs text-slate-600">Kiểm tra MST doanh nghiệp trước khi bấm tra. Chỉ mã đã chọn được gửi tới VietQR. Hệ thống có thể dùng kết quả lưu đệm trong 24 giờ.</p>
-    {codes.map(({ label, code }) => <button key={label} type="button" disabled={busy}
-      className="btn mr-2 flex-wrap" onClick={() => lookup(code)}>Tra VietQR · {label} {code}</button>)}
-    <p role="status" className="break-words">{busy ? 'Đang tra cứu…' : notice}</p>
-  </section>;
-}
+import { types, labels, type Extraction } from './documentFields';
+import { DocumentQuestions, DocumentChecks } from './OcrReview';
+import { useDocumentTransfer } from './DocumentTransfer';
 
 export function ChatOcr({ disabled }: { disabled: boolean }) {
   const [open, setOpen] = useState(false);
@@ -110,7 +31,7 @@ function Review({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<Extraction>();
-  const [reply, setReply] = useState('');
+  const transfer = useDocumentTransfer();
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -128,7 +49,6 @@ function Review({ onClose }: { onClose: () => void }) {
     setBusy(false);
     setResult(undefined);
     setError('');
-    setReply('');
   }
 
   async function read() {
@@ -199,16 +119,14 @@ function Review({ onClose }: { onClose: () => void }) {
             <div key={key}><dt className="text-xs text-slate-500">{label}</dt>
               <dd className="break-words">{result.fields[key] || 'Không đọc được'}</dd></div>)}
         </dl>
-        <form className="flex gap-2" onSubmit={e => {
-          e.preventDefault();
-          setReply(answer(result, String(new FormData(e.currentTarget).get('question'))));
-        }}>
-          <input name="question" required autoComplete="off" aria-label="Hỏi theo trường" placeholder="Hỏi theo tên trường vừa đọc"
-            className="min-w-0 flex-1 rounded-lg border p-2"/>
-          <button className="btn">Hỏi</button>
-        </form>
-        {reply && <p role="status" className="whitespace-pre-line break-words text-sky-900">{reply}</p>}
-        <BusinessLookup result={result}/>
+        <DocumentQuestions result={result}/>
+        <DocumentChecks result={result}/>
+        <div className="space-y-2 border-t pt-3">
+          <p className="text-xs text-slate-600">Chuyển các trường đã đọc sang Biểu mẫu để xem trước. Không chuyển tệp gốc. Dữ liệu chờ điền tự xóa sau 5 phút hoặc khi rời trang.</p>
+          <button type="button" className="btn primary" onClick={() => { transfer.send(result); onClose(); }}>
+            Chuyển sang Biểu mẫu
+          </button>
+        </div>
       </>}
     </div>
   </dialog>;
