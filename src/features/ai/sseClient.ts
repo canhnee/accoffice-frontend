@@ -25,6 +25,8 @@ const routeLabels: Record<string,string> = {
   VAT: 'Đang tính VAT…',
   INVOICE_NAVIGATION: 'Đang mở hướng dẫn tìm mẫu hóa đơn…',
   INVOICE_LOOKUP: 'Đang kiểm tra phạm vi tra cứu hóa đơn…',
+  MY_USAGE: 'Đang kiểm tra hạn mức hôm nay…',
+  USAGE_SCOPE: 'Đang kiểm tra phạm vi hạn mức…',
   PERSONAL_FILES: 'Đang đếm tệp của bạn…',
   FILE_SCOPE: 'Đang kiểm tra phạm vi kho tệp…',
   INVOICE_SAMPLES: 'Đang tìm mẫu hóa đơn và báo giá…',

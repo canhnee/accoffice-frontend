@@ -119,3 +119,13 @@ test('reports the selected tool separately from answer content', async () => {
   assert.deepEqual(labels, ['Đang tìm tài liệu được phép đọc…']);
   assert.deepEqual(deltas, ['OK']);
 });
+
+test('shows account tools as progress without adding them to the answer', async () => {
+  const labels = [];
+  const wire = ['MY_USAGE', 'PERSONAL_FILES', 'FEATURE_NAVIGATION']
+    .map(kind => 'event:route\ndata:' + JSON.stringify({kind}) + '\n\n').join('');
+  await readAiEventStream(streamFrom([wire + 'event:done\ndata:{}\n\n']), {
+    progress: label => labels.push(label), delta: () => assert.fail('unexpected answer'), terminal: () => {},
+  });
+  assert.deepEqual(labels, ['Đang kiểm tra hạn mức hôm nay…', 'Đang đếm tệp của bạn…', 'Đang kiểm tra danh mục chức năng AccOffice…']);
+});

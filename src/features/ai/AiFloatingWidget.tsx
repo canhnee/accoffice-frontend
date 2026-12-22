@@ -458,7 +458,7 @@ export function AiFloatingWidget() {
               {[
                 'Cách lập hóa đơn điều chỉnh?',
                 'Hồ sơ đăng ký BHXH gồm những gì?',
-                'Giải thích cách tính VAT ngược',
+                ...(mode === 'AUTO' ? ['Hôm nay tôi có bao nhiêu tệp PDF?', 'Tôi còn bao nhiêu lượt hỏi?'] : ['Giải thích cách tính VAT ngược']),
               ].map(q => (
                 <button
                   key={q}
