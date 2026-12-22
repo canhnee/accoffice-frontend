@@ -403,3 +403,42 @@ test('quota audit link applies its action filter in the existing activity screen
   await expect(page).toHaveURL(/action=AI_QUOTA_USER_UPDATED/);
   await expect(page.getByPlaceholder('Ví dụ AI_QUOTA_USER_UPDATED')).toHaveValue('AI_QUOTA_USER_UPDATED');
 });
+
+test('invoice OCR requires consent, preserves text and clears review when switching files', async ({ page }) => {
+  await mockApi(page);
+  let calls = 0;
+  await page.route('**/api/ai/ocr', async route => {
+    calls++;
+    expect(route.request().postDataBuffer()?.toString()).toContain('"documentType":"INVOICE"');
+    await route.fulfill(ok({ documentType: 'INVOICE', fields: {
+      invoiceNumber: '000042', sellerTaxId: '0100000001', totalAmount: '1.080.000', buyerName: '',
+    } }));
+  });
+  await page.goto('/documents');
+  await page.getByRole('button', { name: 'Mẫu phiếu thử' }).click();
+  const type = page.getByLabel('Loại giấy tờ');
+  await type.selectOption('INVOICE');
+  const input = page.locator('input[type=file]').first();
+  const file = { name: 'test.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71]) };
+  await input.setInputFiles(file);
+  const consent = page.getByRole('checkbox', { name: /Tôi đồng ý gửi tài liệu/ });
+  const analyze = page.getByRole('button', { name: 'Phân tích tài liệu' });
+  await expect(analyze).toBeDisabled();
+  expect(calls).toBe(0);
+  await consent.check();
+  await analyze.click();
+  await expect(page.getByLabel('Số hóa đơn', { exact: true })).toHaveValue('000042');
+  await expect(page.getByLabel('Mã số thuế người bán')).toHaveValue('0100000001');
+  await expect(page.getByLabel('Tổng tiền thanh toán')).toHaveValue('1.080.000');
+  await expect(page.getByLabel('Tên người mua')).toHaveValue('');
+  await page.getByLabel('Tên người mua').fill('Test');
+  await expect(page.getByText('Áp dụng vào trường còn trống')).toHaveCount(0);
+  await input.setInputFiles({ ...file, name: 'new.png' });
+  await expect(consent).not.toBeChecked();
+  await expect(page.getByLabel('Tên người mua')).toHaveCount(0);
+  await consent.check();
+  await type.selectOption('BUSINESS_LICENSE');
+  await expect(consent).not.toBeChecked();
+  await expect(page.getByText('new.png', { exact: false })).toHaveCount(0);
+  expect(calls).toBe(1);
+});

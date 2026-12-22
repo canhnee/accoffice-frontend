@@ -42,6 +42,30 @@ type DkkdData = {
   dateOfBirth?: string;
   permanentAddress?: string;
 };
+type InvoiceData = {
+  invoiceNumber: string;
+  invoiceSeries: string;
+  invoiceDate: string;
+  sellerName: string;
+  sellerTaxId: string;
+  buyerName: string;
+  buyerTaxId: string;
+  subtotal: string;
+  vatAmount: string;
+  totalAmount: string;
+};
+const invoiceFieldLabels: Record<keyof InvoiceData, string> = {
+  invoiceNumber: 'Số hóa đơn',
+  invoiceSeries: 'Ký hiệu hóa đơn',
+  invoiceDate: 'Ngày hóa đơn',
+  sellerName: 'Tên người bán',
+  sellerTaxId: 'Mã số thuế người bán',
+  buyerName: 'Tên người mua',
+  buyerTaxId: 'Mã số thuế người mua',
+  subtotal: 'Tiền trước thuế',
+  vatAmount: 'Tiền thuế GTGT',
+  totalAmount: 'Tổng tiền thanh toán',
+};
 
 async function fetchBinary(path: string): Promise<ArrayBuffer> {
   const hadToken = !!getAccessToken();
@@ -377,12 +401,13 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
   const [mstBusy, setMstBusy] = useState(false);
   const [mstNotice, setMstNotice] = useState('');
   const [ocrFiles, setOcrFiles] = useState<File[]>([]);
-  const [ocrDocumentType, setOcrDocumentType] = useState<'BUSINESS_LICENSE' | 'IDENTITY_CARD'>('BUSINESS_LICENSE');
+  const [ocrDocumentType, setOcrDocumentType] = useState<'BUSINESS_LICENSE' | 'IDENTITY_CARD' | 'INVOICE'>('BUSINESS_LICENSE');
   const [ocrPreviews, setOcrPreviews] = useState<Array<{ name: string; url: string; type: string }>>([]);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrNotice, setOcrNotice] = useState('');
   const [ocrConsent, setOcrConsent] = useState(false);
-  const [ocrResult, setOcrResult] = useState<DkkdData | null>(null);
+  const [ocrResult, setOcrResult] = useState<DkkdData | InvoiceData | null>(null);
+  const ocrRequestSeq = useRef(0);
   useEffect(() => {
     const previews = ocrFiles.map(file => ({ name: file.name, url: URL.createObjectURL(file), type: file.type }));
     setOcrPreviews(previews);
@@ -609,26 +634,32 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
   async function handleOcrFill() {
     if (!activeTemplate || !ocrFiles.length) return;
     if (!ocrConsent) { setError('Hãy xác nhận đồng ý gửi tài liệu đến dịch vụ AI bên ngoài.'); return; }
+    if (ocrDocumentType === 'INVOICE' && ocrFiles.length !== 1) { setError('Hãy chọn đúng 1 tệp để phân tích hóa đơn.'); return; }
+    const requestSeq = ++ocrRequestSeq.current;
     setError(''); setOcrNotice(''); setOcrResult(null); setOcrBusy(true);
     try {
       const form = new FormData();
       ocrFiles.forEach(f => form.append('files', f));
       const requestId = crypto.randomUUID();
       form.append('request', new Blob([JSON.stringify({ documentType: ocrDocumentType, consent: true, requestId })], { type: 'application/json' }));
-      const response = await apiFetch<{ documentType: string; fields: DkkdData; model: string }>('/ai/ocr', { method: 'POST', body: form });
+      const response = await apiFetch<{ documentType: string; fields: DkkdData | InvoiceData; model: string }>('/ai/ocr', { method: 'POST', body: form });
+      if (requestSeq !== ocrRequestSeq.current) return;
       setOcrResult(response.fields);
-      setOcrNotice('Đã phân tích. Hãy kiểm tra và chỉnh sửa dữ liệu trước khi áp dụng vào biểu mẫu.');
+      setOcrNotice(ocrDocumentType === 'INVOICE'
+        ? 'Hãy đối chiếu với hóa đơn gốc. Kết quả chỉ dùng để xem và sửa tạm thời.'
+        : 'Đã phân tích. Hãy kiểm tra và chỉnh sửa dữ liệu trước khi áp dụng vào biểu mẫu.');
     } catch (e) {
+      if (requestSeq !== ocrRequestSeq.current) return;
       const code = e instanceof ApiError ? e.code : e instanceof AiQuotaError ? e.code : undefined;
       setError(quotaErrorMessage(code, e instanceof Error ? e.message : 'Không phân tích được tài liệu.'));
     } finally {
-      setOcrBusy(false);
+      if (requestSeq === ocrRequestSeq.current) setOcrBusy(false);
       notifyAiUsageChanged();
     }
   }
 
   function applyOcrResult() {
-    if (!activeTemplate || !ocrResult) return;
+    if (!activeTemplate || !ocrResult || ocrDocumentType === 'INVOICE' || 'invoiceNumber' in ocrResult) return;
     let matched = 0;
     setValues(prev => {
       const next = { ...prev };
@@ -850,30 +881,52 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
                   <label className="field min-w-[200px] flex-1">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                       <Sparkles size={14} className="text-[#1E3A5F]" />
-                      Tài liệu cần đọc (tối đa 10 ảnh hoặc trang PDF)
+                      {ocrDocumentType === 'INVOICE' ? 'Hóa đơn cần đọc (chọn đúng 1 tệp)' : 'Tài liệu cần đọc (tối đa 10 ảnh hoặc trang PDF)'}
                     </span>
                     <input
+                      key={ocrDocumentType}
                       type="file"
-                      multiple
+                      multiple={ocrDocumentType !== 'INVOICE'}
                       accept=".png,.jpg,.jpeg,.webp,.pdf"
                       className="file:mr-3 file:rounded file:border-0 file:bg-[#EDF2F7] file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-[#1E3A5F]"
                       onChange={e => {
                         const selected = Array.from(e.target.files ?? []);
-                        if (selected.length > 10) { setError('Mỗi lượt chỉ chọn tối đa 10 tệp.'); e.currentTarget.value = ''; setOcrFiles([]); setOcrConsent(false); setOcrResult(null); return; }
+                        const maxFiles = ocrDocumentType === 'INVOICE' ? 1 : 10;
+                        if (selected.length > maxFiles) {
+                          setError(ocrDocumentType === 'INVOICE' ? 'Hóa đơn chỉ được chọn đúng 1 tệp.' : 'Mỗi lượt chỉ chọn tối đa 10 tệp.');
+                          e.currentTarget.value = '';
+                          ocrRequestSeq.current++;
+                          setOcrFiles([]);
+                          setOcrBusy(false);
+                          setOcrConsent(false);
+                          setOcrResult(null);
+                          setOcrNotice('');
+                          return;
+                        }
+                        ocrRequestSeq.current++;
                         setError('');
-                        const list = selected;
-                        setOcrFiles(list);
+                        setOcrFiles(selected);
+                        setOcrBusy(false);
                         setOcrConsent(false);
                         setOcrResult(null);
                         setOcrNotice('');
                       }}
                     />
                   </label>
-                  <label className="field min-w-44"><span>Loại giấy tờ</span><select value={ocrDocumentType} onChange={e => { setOcrDocumentType(e.target.value as typeof ocrDocumentType); setOcrConsent(false); setOcrResult(null); setOcrNotice(''); }}><option value="BUSINESS_LICENSE">Đăng ký doanh nghiệp</option><option value="IDENTITY_CARD">Giấy tờ tùy thân</option></select></label>
+                  <label className="field min-w-44"><span>Loại giấy tờ</span><select value={ocrDocumentType} onChange={e => {
+                    const nextType = e.target.value as typeof ocrDocumentType;
+                    ocrRequestSeq.current++;
+                    setOcrDocumentType(nextType);
+                    setOcrFiles([]);
+                    setOcrBusy(false);
+                    setOcrConsent(false);
+                    setOcrResult(null);
+                    setOcrNotice('');
+                  }}><option value="BUSINESS_LICENSE">Đăng ký doanh nghiệp</option><option value="IDENTITY_CARD">Giấy tờ tùy thân</option><option value="INVOICE">Hóa đơn</option></select></label>
                   <button
                     type="button"
                     className="btn"
-                    disabled={!ocrFiles.length || !ocrConsent || ocrBusy}
+                    disabled={!ocrFiles.length || (ocrDocumentType === 'INVOICE' && ocrFiles.length !== 1) || !ocrConsent || ocrBusy}
                     onClick={() => void handleOcrFill()}
                   >
                     {ocrBusy ? 'Đang phân tích…' : 'Phân tích tài liệu'}
@@ -885,7 +938,12 @@ function FillWorkspace({ initialCategory }: { initialCategory: 'ALL' | 'CONTRACT
                   <span>Tôi đồng ý gửi tài liệu đã chọn đến dịch vụ AI bên ngoài để phân tích. Tài liệu không được lưu lâu dài trong AccOffice.</span>
                 </label>
                 {ocrFiles.length > 0 && <div className="mt-2 grid gap-2 sm:grid-cols-3">{ocrFiles.map((file, index) => <div key={`${file.name}-${index}`} className="overflow-hidden rounded-lg border border-slate-200 bg-white"><div className="px-2 py-1.5 text-xs text-slate-600">{file.name} · {(file.size / 1024).toFixed(0)} KB</div>{file.type.startsWith('image/')&&ocrPreviews[index]&&<img src={ocrPreviews[index].url} alt={`Xem trước ${file.name}`} className="max-h-36 w-full object-contain"/>}{file.type==='application/pdf'&&ocrPreviews[index]&&<iframe title={`Xem trước ${file.name}`} src={ocrPreviews[index].url} className="h-40 w-full"/>}</div>)}</div>}
-                {ocrResult && <div className="mt-3 rounded-lg border border-blue-200 bg-white p-3">
+                {ocrResult && ocrDocumentType === 'INVOICE' && 'invoiceNumber' in ocrResult && <div className="mt-3 rounded-lg border border-blue-200 bg-white p-3">
+                  <p className="mb-2 text-xs font-semibold text-slate-700">Kết quả trích xuất hóa đơn — kiểm tra và chỉnh sửa</p>
+                  <div className="grid gap-2 sm:grid-cols-2">{(Object.keys(invoiceFieldLabels) as (keyof InvoiceData)[]).map(key => <label key={key} className="text-xs text-slate-500">{invoiceFieldLabels[key]}<input value={ocrResult[key]} onChange={e => setOcrResult(prev => prev && 'invoiceNumber' in prev ? { ...prev, [key]: e.target.value } : prev)} className="mt-1 w-full rounded border border-slate-200 px-2 py-1.5 text-sm text-slate-800" /></label>)}</div>
+                  <div className="mt-3 flex gap-2"><button type="button" className="btn" onClick={() => setOcrResult(null)}>Hủy kết quả</button><button type="button" className="btn" disabled={ocrBusy} onClick={() => void handleOcrFill()}>Thử lại</button></div>
+                </div>}
+                {ocrResult && ocrDocumentType !== 'INVOICE' && <div className="mt-3 rounded-lg border border-blue-200 bg-white p-3">
                   <p className="mb-2 text-xs font-semibold text-slate-700">Kết quả trích xuất — hãy xác nhận trước khi áp dụng</p>
                   <div className="grid gap-2 sm:grid-cols-2">{Object.entries(ocrResult).map(([key, value]) => value ? <label key={key} className="text-xs text-slate-500">{key}<input value={value} onChange={e => setOcrResult(prev => prev ? { ...prev, [key]: e.target.value } : prev)} className="mt-1 w-full rounded border border-slate-200 px-2 py-1.5 text-sm text-slate-800" /></label> : null)}</div>
                   <div className="mt-3 flex gap-2"><button type="button" className="btn" onClick={applyOcrResult}>Áp dụng vào trường còn trống</button><button type="button" className="btn" onClick={() => setOcrResult(null)}>Hủy kết quả</button><button type="button" className="btn" disabled={ocrBusy} onClick={() => void handleOcrFill()}>Thử lại</button></div>
