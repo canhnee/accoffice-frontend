@@ -1,3 +1,4 @@
+import { ChatOcr } from './ChatOcr';
 import { LookupSelect } from './LookupSelect';
 import type { LookupMode } from './aiApi';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -606,7 +607,7 @@ export function AiFloatingWidget() {
             className="max-h-28 min-h-9 w-full resize-none overflow-y-auto px-1 text-xs outline-none"
           />
           <div className="mt-1 flex items-center justify-between">
-            <LookupSelect mode={mode} busy={busy} setMode={setMode} />
+            <LookupSelect mode={mode} busy={busy} setMode={setMode} /><ChatOcr key={sessionKey + ":" + selected} disabled={busy} />
             {busy ? (
               <button
                 type="button"

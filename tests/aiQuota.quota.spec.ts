@@ -133,6 +133,8 @@ async function mockApi(page: Page, options: {
         state.accounts.set(userId, saved);
         await route.fulfill(ok(saved));
       }
+    } else if (path === '/ai/preferences') {
+      await route.fulfill(ok({ excel: false, reminders: [] }));
     } else if (path === '/ai/usage') {
       state.usageCalls++;
       const rolled = state.rollOnRefresh && state.usageCalls > 1;
@@ -389,7 +391,7 @@ test('floating assistant opens with the shared usage status', async ({ page }) =
   await page.goto('/');
   await page.getByRole('button', { name: 'Mở Trợ lý AI' }).click();
   const widget = page.getByRole('complementary', { name: 'Trợ lý AI nổi' });
-  await expect(widget.getByText(/Còn 5\/8 lượt hỏi chat hôm nay/)).toBeVisible();
+  await expect(widget.getByText('5/8', { exact: true })).toBeVisible();
   const dimensions = await widget.evaluate(element => ({ client: element.clientWidth, scroll: element.scrollWidth }));
   expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client);
 });
@@ -441,4 +443,99 @@ test('invoice OCR requires consent, preserves text and clears review when switch
   await expect(consent).not.toBeChecked();
   await expect(page.getByText('new.png', { exact: false })).toHaveCount(0);
   expect(calls).toBe(1);
+});
+
+for (const widget of [false, true]) {
+  test('chat OCR reads one document with consent and keeps answers local ' + (widget ? 'widget' : 'page'), async ({ page }) => {
+    await mockApi(page);
+    let calls = 0;
+    await page.route('**/api/ai/ocr', async route => {
+      const data = route.request().postDataBuffer()?.toString();
+      expect(data).toContain('"consent":true');
+      expect(data).toContain(calls === 0 ? 'AUTO_DOCUMENT' : 'CONTRACT');
+      calls++;
+      await route.fulfill(ok(calls === 1
+        ? { documentType: 'INVOICE', fields: { sellerName: 'HelixTest', sellerTaxId: '0011111111' } }
+        : { documentType: 'CONTRACT', fields: { contractNumber: '00099' } }));
+    });
+    const lookups: string[] = [];
+    await page.route('**/api/tax/mst/**', async route => {
+      lookups.push(new URL(route.request().url()).pathname);
+      await route.fulfill(ok({ name: 'Doanh nghiệp thử' }));
+    });
+    if (widget) await page.setViewportSize({ width: 320, height: 740 });
+    await page.goto(widget ? '/' : '/ai');
+    if (widget) await page.getByRole('button', { name: 'Mở Trợ lý AI' }).click();
+    const open = page.getByRole('button', { name: 'Đọc chứng từ' });
+    await open.click();
+    const panel = page.getByRole('dialog', { name: 'Đọc chứng từ' });
+    const consent = panel.getByRole('checkbox');
+    const read = panel.getByRole('button', { name: 'Phân tích chứng từ' });
+    const file = panel.getByLabel('Chọn chứng từ');
+    await file.setInputFiles({ name: 'test.png', mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64') });
+    await expect(read).toBeDisabled();
+    expect(calls).toBe(0);
+    await consent.check();
+    await read.click();
+    await expect(panel.getByText('0011111111', { exact: true })).toBeVisible();
+    const question = panel.getByLabel('Hỏi theo trường');
+    await question.fill('Công ty bán hàng là ai?');
+    await question.press('Enter');
+    await expect(panel.getByText('Người bán · HelixTest')).toBeVisible();
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(lookups).toEqual([]);
+    await panel.getByRole('button', { name: /Tra VietQR.*0011111111/ }).click();
+    await expect(panel.getByText(/Doanh nghiệp thử/)).toBeVisible();
+    expect(lookups).toEqual(['/api/tax/mst/0011111111']);
+    await panel.getByLabel('Loại chứng từ').selectOption('CONTRACT');
+    await expect(consent).not.toBeChecked();
+    await expect(panel.getByText('0011111111', { exact: true })).toHaveCount(0);
+    await consent.check();
+    await read.click();
+    await question.fill('Số hợp đồng?');
+    await question.press('Enter');
+    await expect(panel.getByText('Số hợp đồng · 00099')).toBeVisible();
+    await panel.getByLabel('Đóng chứng từ').click();
+    await open.click();
+    await expect(panel.getByText('00099')).toHaveCount(0);
+    expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain('HelixTest');
+    expect(calls).toBe(2);
+  });
+}
+
+test('chat OCR handles quota errors and discards late documents', async ({ page }) => {
+  await mockApi(page);
+  let count = 0;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/ai/ocr', async route => {
+    count++;
+    if (count === 1) {
+      await route.fulfill({ status: 429, contentType: 'application/json',
+        body: JSON.stringify({ ok: false, code: 'OCR_LIMIT_REACHED', message: 'Blocked' }) });
+      return;
+    }
+    await pending;
+    await route.fulfill(ok({ documentType: 'IDENTITY_CARD', fields: { idNumber: '000123456789' } }));
+  });
+  await page.goto('/ai');
+  const open = page.getByRole('button', { name: 'Đọc chứng từ' });
+  await open.click();
+  const panel = page.getByRole('dialog', { name: 'Đọc chứng từ' });
+  await panel.getByLabel('Chọn chứng từ').setInputFiles({ name: 'test.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+  await expect(panel.getByTitle('Xem trước PDF')).toBeVisible();
+  const analyze = panel.getByRole('button', { name: 'Phân tích chứng từ' });
+  await panel.getByRole('checkbox').check();
+  await analyze.click();
+  await expect(panel.getByRole('alert')).toContainText('hết lượt OCR');
+  await expect(analyze).toBeDisabled();
+  await panel.getByRole('checkbox').check();
+  await analyze.click();
+  await expect.poll(() => count).toBe(2);
+  await panel.getByLabel('Đóng chứng từ').click();
+  await open.click();
+  release();
+  await expect(panel.getByRole('checkbox')).toBeDisabled();
+  await expect(panel.getByText('000123456789')).toHaveCount(0);
 });
