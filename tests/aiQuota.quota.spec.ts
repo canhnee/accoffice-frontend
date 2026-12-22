@@ -1,3 +1,5 @@
+import JSZip from 'jszip';
+import { PDFDocument } from 'pdf-lib';
 import path from 'node:path';
 import { expect, test, type Page, type Route } from '@playwright/test';
 
@@ -608,4 +610,84 @@ test('direct contract OCR keeps the two parties distinct and applies a corrected
   await page.getByRole('button',{name:'Áp dụng vào trường còn trống'}).click();
   await expect(page.getByRole('textbox',{name:'partyATaxId',exact:true})).toHaveValue('0011111111');
   await expect(page.getByRole('textbox',{name:'partyBTaxId',exact:true})).toHaveValue('0033333333');
+});
+
+async function sampleWorkbook(name: string, amount: number) {
+  const zip = new JSZip();
+  zip.file('xl/workbook.xml','<workbook xmlns:r="urn:rels"><sheets><sheet name="Bán hàng" r:id="rId1"/></sheets></workbook>');
+  zip.file('xl/_rels/workbook.xml.rels','<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>');
+  zip.file('xl/sharedStrings.xml','<sst><si><t>Doanh thu</t></si></sst>');
+  zip.file('xl/worksheets/sheet1.xml',`<worksheet><sheetData>
+    <row r="1"><c r="A1" t="s"><v>0</v></c></row>
+    <row r="2"><c r="A2"><v>${amount}</v></c></row>
+    <row r="3"><c r="A3"><f>1+1</f><v>100</v></c></row>
+  </sheetData></worksheet>`);
+  return {name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer:await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'})};
+}
+
+test('local analysis compares spreadsheets, searches DOCX and PDF, and resets without uploading', async ({page}) => {
+  await mockApi(page);
+  const uploads:string[] = [];
+  page.on('request', req => {
+    if (req.url().includes('/api/') && req.method()==='POST') uploads.push(req.url());
+  });
+  await page.goto('/ai');
+  await page.getByRole('button',{name:'Đọc chứng từ'}).click();
+  const panel = page.getByRole('dialog',{name:'Đọc chứng từ'});
+  await panel.getByRole('button',{name:'Phân tích tệp',exact:true}).click();
+  const file = panel.getByLabel(/Chọn 1 hoặc 2 tệp/);
+  const read = panel.getByRole('button',{name:'Đọc tệp',exact:true});
+  await file.setInputFiles([await sampleWorkbook('first.xlsx',1200),await sampleWorkbook('second.xlsx',2200)]);
+  await read.click();
+  const comparison = panel.getByRole('region',{name:'So sánh hai tệp'});
+  await expect(comparison).toContainText('1.300');
+  await expect(comparison).toContainText('2.300');
+  const ask = panel.getByPlaceholder(/Có bao nhiêu dòng/);
+  await ask.fill('Có bao nhiêu dòng?');
+  await ask.press('Enter');
+  await expect(panel.getByText(/Có 4 dòng/)).toBeVisible();
+  const doc = new JSZip();
+  doc.file('word/document.xml','<w:document xmlns:w="urn:word"><w:body><w:p><w:r><w:t>Thời hạn thanh toán</w:t></w:r></w:p></w:body></w:document>');
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText('Thanh toan ABC');
+  await file.setInputFiles([{name:'doc.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:await doc.generateAsync({type:'nodebuffer'})},
+    {name:'test.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())}]);
+  await expect(comparison).toHaveCount(0);
+  await read.click();
+  const search = panel.getByPlaceholder(/Nhập từ khóa/);
+  await search.fill('thanh toan');
+  await expect(panel.getByText(/Thời hạn thanh toán/).first()).toBeVisible();
+  await expect(panel.getByText(/Thanh toan ABC/).first()).toBeVisible();
+  await expect(panel.getByText(/Trang 1/).first()).toBeVisible();
+  await file.setInputFiles({name:'bad.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from('bad')});
+  await read.click();
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await expect(search).toHaveCount(0);
+  await panel.getByLabel('Đóng chứng từ').click();
+  expect(uploads.filter(url => /ocr|upload|messages|storage/.test(url))).toEqual([]);
+  expect(await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).not.toContain('Thanh toan ABC');
+});
+
+test('floating file analysis handles a scan, limits and reset at 320px', async ({page}) => {
+  await mockApi(page);
+  await page.setViewportSize({width:320,height:740});
+  await page.goto('/');
+  await page.getByRole('button',{name:'Mở Trợ lý AI'}).click();
+  await page.getByRole('button',{name:'Đọc chứng từ'}).click();
+  const panel = page.getByRole('dialog',{name:'Đọc chứng từ'});
+  await panel.getByRole('button',{name:'Phân tích tệp'}).click();
+  const input = panel.getByLabel(/Chọn 1 hoặc 2 tệp/);
+  await input.setInputFiles({name:'tooLarge.pdf',mimeType:'application/pdf',buffer:Buffer.alloc(5242881)});
+  await expect(panel.getByRole('alert')).toContainText('5 MB');
+  const pdf = await PDFDocument.create();
+  pdf.addPage();
+  await input.setInputFiles({name:'scan.pdf',mimeType:'application/pdf',buffer:Buffer.from(await pdf.save())});
+  await panel.getByRole('button',{name:'Đọc tệp',exact:true}).click();
+  await expect(panel.getByText(/bản quét/)).toBeVisible();
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await panel.getByRole('button',{name:'Đặt lại'}).click();
+  await expect(panel.getByText(/bản quét/)).toHaveCount(0);
+  await panel.getByRole('button',{name:'OCR chứng từ'}).click();
+  await expect(panel.getByRole('checkbox')).not.toBeChecked();
 });

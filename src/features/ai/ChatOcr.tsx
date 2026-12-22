@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Paperclip, X } from 'lucide-react';
 import { apiFetch, ApiError } from '@/shared/api/httpClient';
 import { AiQuotaStatus } from './AiQuotaStatus';
@@ -8,6 +8,8 @@ import { notifyAiUsageChanged, useAiUsage } from './useAiUsage';
 import { types, labels, type Extraction } from './documentFields';
 import { DocumentQuestions, DocumentChecks } from './OcrReview';
 import { useDocumentTransfer } from './DocumentTransfer';
+
+const FileAnalysis = lazy(() => import('./FileAnalysis').then(module => ({ default: module.FileAnalysis })));
 
 export function ChatOcr({ disabled }: { disabled: boolean }) {
   const [open, setOpen] = useState(false);
@@ -24,6 +26,7 @@ function Review({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<AbortController | null>(null);
   const usage = useAiUsage();
+  const [analysis, setAnalysis] = useState(false);
   const [file, setFile] = useState<File>();
   const [preview, setPreview] = useState('');
   const [kind, setKind] = useState('AUTO_DOCUMENT');
@@ -79,10 +82,21 @@ function Review({ onClose }: { onClose: () => void }) {
     className="m-auto max-h-[90dvh] w-[min(46rem,94vw)] overflow-auto rounded-2xl bg-white text-sm text-slate-800 shadow-xl backdrop:bg-slate-950/40">
     <header className="sticky top-0 z-10 flex items-center justify-between border-b bg-white px-4 py-3">
       <h2 className="font-semibold">Đọc chứng từ</h2>
-      <AiQuotaStatus query={usage} kind="ocr" compact/>
+      {!analysis && <AiQuotaStatus query={usage} kind="ocr" compact/>}
       <button type="button" aria-label="Đóng chứng từ" className="p-1" onClick={onClose}><X size={18}/></button>
     </header>
     <div className="space-y-3 p-4">
+      <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1" role="group" aria-label="Cách đọc tài liệu">
+        {['OCR chứng từ', 'Phân tích tệp'].map((label, index) => <button key={label} type="button"
+          className="flex-1 whitespace-nowrap rounded-lg px-2 py-2 text-xs font-semibold text-slate-600 aria-pressed:bg-white aria-pressed:text-sky-900 aria-pressed:shadow-sm"
+          aria-pressed={analysis === Boolean(index)} onClick={() => {
+            if (analysis === Boolean(index)) return;
+            reset();
+            setFile(undefined);
+            setAnalysis(Boolean(index));
+          }}>{label}</button>)}
+      </div>
+      {analysis ? <Suspense fallback={<p role="status">Đang mở trình đọc tệp…</p>}><FileAnalysis /></Suspense> : <>
       <p className="text-xs text-slate-600">Chọn một ảnh hoặc PDF. Kết quả chỉ hiển thị ở đây và sẽ mất khi đóng.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <select className="rounded-lg border p-2" aria-label="Loại chứng từ" value={kind}
@@ -127,6 +141,7 @@ function Review({ onClose }: { onClose: () => void }) {
             Chuyển sang Biểu mẫu
           </button>
         </div>
+      </>}
       </>}
     </div>
   </dialog>;
